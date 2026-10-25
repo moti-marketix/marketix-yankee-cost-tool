@@ -89,6 +89,9 @@ tr.sum td.num span{border-bottom:3px double var(--ink);padding-bottom:1px}
 .tag.on{background:var(--accent-soft);color:var(--accent)}
 .tag.off{background:var(--rule-soft);color:var(--muted)}
 .fcval{font-style:italic}
+.tag.pi{background:var(--rule-soft);color:var(--ink);font-weight:600}
+.btn.small{padding:4px 12px;font-size:13px;margin-right:4px}
+.fxcalc{background:var(--accent-soft);border-radius:6px;padding:10px 12px;font-size:14px}
 .col .l{font-size:11px;color:var(--muted);margin-top:6px;white-space:nowrap}
 
 .toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:16px}
@@ -140,7 +143,7 @@ dialog h2{margin:0}
   .nav{position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;z-index:20;flex-direction:row;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));border-right:0;border-top:1px solid var(--rule);background:var(--surface)}
   .brand,.nav-foot{display:none}
   .nav ul{flex-direction:row;width:100%;justify-content:space-around}
-  .nav a{flex-direction:column;gap:2px;font-size:11px;padding:6px 8px;text-align:center}
+  .nav a{flex-direction:column;gap:2px;font-size:10px;padding:6px 3px;text-align:center}
   main{padding:24px 16px 110px}
   .hero,.grid2{grid-template-columns:1fr}
   .mobile-settings{display:block!important}
@@ -171,9 +174,9 @@ body.auth .app{grid-template-columns:1fr}
 "use strict";
 
 /* ---------- state ---------- */
-var S = { suppliers:[], expenses:[], forecasts:[], settings:{currency:"USD"}, ready:{s:false,e:false,c:false,f:false}, canWrite:true, mode:"pending" };
+var S = { suppliers:[], expenses:[], forecasts:[], pis:[], settings:{currency:"USD",localCurrency:"ILS"}, ready:{s:false,e:false,c:false,f:false}, canWrite:true, mode:"pending" };
 var YEAR = "2027"; // the year this ledger is built for
-var ui = { view:"summary", fSupplier:"", fMonth:"", fQuery:"", supYear:YEAR, monYear:YEAR, fcYear:YEAR };
+var ui = { view:"summary", fSupplier:"", fMonth:"", fQuery:"", supYear:YEAR, monYear:YEAR, fcYear:YEAR, fcShow:"open" };
 var store = null;
 
 /* ---------- helpers ---------- */
@@ -215,12 +218,16 @@ var sb = null, S_email = "";
 
 /* ---------- storage: Supabase ---------- */
 function rowSup(r){return {id:r.id,name:r.name,category:r.category||"",contact:r.contact||"",notes:r.notes||"",createdAt:Date.parse(r.created_at)||0}}
-function rowExp(r){return {id:r.id,supplierId:r.supplier_id,date:r.date,amount:+r.amount,note:r.note||"",createdAt:Date.parse(r.created_at)||0}}
-function rowFc(r){return {id:r.id,month:r.month,supplierId:r.supplier_id||"",amount:+r.amount,note:r.note||"",createdAt:Date.parse(r.created_at)||0}}
+function numOrNull(v){return v==null?null:+v}
+function rowExp(r){return {id:r.id,supplierId:r.supplier_id,date:r.date,amount:+r.amount,note:r.note||"",fxRate:numOrNull(r.fx_rate),localAmount:numOrNull(r.local_amount),piId:r.pi_id||"",piPart:r.pi_part||"",forecastId:r.forecast_id||"",createdAt:Date.parse(r.created_at)||0}}
+function rowFc(r){return {id:r.id,month:r.month,supplierId:r.supplier_id||"",amount:+r.amount,note:r.note||"",piId:r.pi_id||"",piPart:r.pi_part||"",status:r.status||"open",expenseId:r.expense_id||"",createdAt:Date.parse(r.created_at)||0}}
+function rowPi(r){return {id:r.id,supplierId:r.supplier_id,piNumber:r.pi_number||"",piDate:r.pi_date||"",total:+r.total,deposit:+r.deposit,depositMonth:r.deposit_month||"",balanceMonth:r.balance_month||"",note:r.note||"",createdAt:Date.parse(r.created_at)||0}}
+// camelCase -> snake_case; empty ids become null
 function toDb(d){
   var o={};Object.keys(d).forEach(function(k){
     if(k==="id"||k==="createdAt")return;
-    if(k==="supplierId")o.supplier_id=d[k]||null;else o[k]=d[k];
+    var col=k.replace(/[A-Z]/g,function(c){return "_"+c.toLowerCase()});
+    o[col]=(/Id$/.test(k)&&!d[k])?null:d[k];
   });return o;
 }
 // Supabase caps responses at 1000 rows, so page through with .range()
@@ -238,9 +245,9 @@ async function reload(){
   if(reloading){reloadAgain=true;return reloading}
   reloading=(async function(){
     try{
-      var res=await Promise.all([fetchAll("bk_suppliers"),fetchAll("bk_expenses"),fetchAll("bk_forecasts"),sb.from("bk_settings").select("*").eq("ledger",CONFIG.LEDGER).maybeSingle()]);
-      S.suppliers=res[0].map(rowSup);S.expenses=res[1].map(rowExp);S.forecasts=res[2].map(rowFc);
-      if(res[3].data)S.settings=Object.assign({currency:"USD"},{currency:res[3].data.currency||"USD"});
+      var res=await Promise.all([fetchAll("bk_suppliers"),fetchAll("bk_expenses"),fetchAll("bk_forecasts"),fetchAll("bk_pis"),sb.from("bk_settings").select("*").eq("ledger",CONFIG.LEDGER).maybeSingle()]);
+      S.suppliers=res[0].map(rowSup);S.expenses=res[1].map(rowExp);S.forecasts=res[2].map(rowFc);S.pis=res[3].map(rowPi);
+      if(res[4].data)S.settings={currency:res[4].data.currency||"USD",localCurrency:res[4].data.local_currency||"ILS"};
       S.ready={s:true,e:true,c:true,f:true};render();
     }catch(e){console.error(e);
       if(!(S.ready.s&&S.ready.e&&S.ready.f))$("#view").innerHTML='<div class="notice"><strong>Couldn\'t load the ledger.</strong><br>'+esc((e&&(e.message||e.code))||String(e))+(e&&e.code?' ('+esc(e.code)+')':'')+'</div>';
@@ -253,36 +260,106 @@ async function reload(){
 function subscribeLive(){
   var t=null;function bump(){clearTimeout(t);t=setTimeout(reload,400)}
   var ch=sb.channel("bk-"+CONFIG.LEDGER);
-  ["bk_suppliers","bk_expenses","bk_forecasts","bk_settings"].forEach(function(tb){
+  ["bk_suppliers","bk_expenses","bk_forecasts","bk_pis","bk_settings"].forEach(function(tb){
     ch.on("postgres_changes",{event:"*",schema:"public",table:tb,filter:"ledger=eq."+CONFIG.LEDGER},bump);
   });
   ch.subscribe();
 }
+function dbError(e){
+  if(e.code==="23505")toast("That already exists.");
+  else if(e.code==="23503")toast("This supplier still has expenses, forecasts or PIs. Delete or move them first.");
+  else if(e.code==="42501")toast("You have view-only access to this ledger.");
+  else if(e.code==="PGRST204"||e.code==="42703")toast("The database needs the latest update. Run the new SQL in Supabase.");
+  else toast("Couldn't save. Check your connection and try again.");
+}
+// raw writes (no reload) for multi-step operations
+var db={
+  run:function(q){return q.then(function(r){if(r.error){dbError(r.error);throw r.error}return r.data})},
+  insert:function(table,rows){return db.run(sb.from(table).insert(rows.map(function(d){return Object.assign({ledger:CONFIG.LEDGER},toDb(d))})).select("id"))},
+  update:function(table,id,d){return db.run(sb.from(table).update(toDb(d)).eq("id",id).eq("ledger",CONFIG.LEDGER))},
+  remove:function(table,ids){return db.run(sb.from(table).delete().in("id",[].concat(ids)).eq("ledger",CONFIG.LEDGER))}
+};
 function makeSbStore(){
-  function guard(q){return q.then(function(r){
-    if(r.error){var e=r.error;
-      if(e.code==="23505")toast("That already exists.");
-      else if(e.code==="23503")toast("This supplier still has expenses or forecasts. Delete or move them first.");
-      else if(e.code==="42501")toast("You have view-only access to this ledger.");
-      else toast("Couldn't save. Check your connection and try again.");
-      throw e;}
-    return reload();
-  })}
-  function ins(table,rows){return guard(sb.from(table).insert(rows.map(function(d){return Object.assign({ledger:CONFIG.LEDGER},toDb(d))})))}
-  function upd(table,id,d){return guard(sb.from(table).update(toDb(d)).eq("id",id).eq("ledger",CONFIG.LEDGER))}
-  function del(table,id){return guard(sb.from(table).delete().eq("id",id).eq("ledger",CONFIG.LEDGER))}
+  function done(p){return p.then(function(x){return reload().then(function(){return x})})}
   return {
-    addSupplier:function(d){return ins("bk_suppliers",[d])},
-    updateSupplier:function(id,d){return upd("bk_suppliers",id,d)},
-    deleteSupplier:function(id){return del("bk_suppliers",id)},
-    addExpense:function(d){return ins("bk_expenses",[d])},
-    updateExpense:function(id,d){return upd("bk_expenses",id,d)},
-    deleteExpense:function(id){return del("bk_expenses",id)},
-    addForecasts:function(list){return ins("bk_forecasts",list)},
-    updateForecast:function(id,d){return upd("bk_forecasts",id,d)},
-    deleteForecast:function(id){return del("bk_forecasts",id)},
-    saveSettings:function(d){return guard(sb.from("bk_settings").upsert({ledger:CONFIG.LEDGER,currency:d.currency}))}
+    addSupplier:function(d){return done(db.insert("bk_suppliers",[d]))},
+    updateSupplier:function(id,d){return done(db.update("bk_suppliers",id,d))},
+    deleteSupplier:function(id){return done(db.remove("bk_suppliers",id))},
+    updateExpense:function(id,d){return done(db.update("bk_expenses",id,d))},
+    addForecasts:function(list){return done(db.insert("bk_forecasts",list))},
+    updateForecast:function(id,d){return done(db.update("bk_forecasts",id,d))},
+    deleteForecast:function(id){return done(db.remove("bk_forecasts",id))},
+    saveSettings:function(d){return done(db.run(sb.from("bk_settings").upsert({ledger:CONFIG.LEDGER,currency:d.currency,local_currency:d.localCurrency})))}
   };
+}
+
+/* ---------- payments (expense + optional forecast settlement) ---------- */
+async function recordPayment(p,fc){
+  var row={supplierId:p.supplierId,date:p.date,amount:p.amount,fxRate:p.fxRate,localAmount:p.localAmount,note:p.note,
+           piId:fc?fc.piId:"",piPart:fc?fc.piPart:"",forecastId:fc?fc.id:""};
+  var ins=await db.insert("bk_expenses",[row]);
+  if(fc){
+    try{await db.update("bk_forecasts",fc.id,{status:"paid",expenseId:ins[0].id,paidAt:new Date().toISOString()})}
+    catch(e){await db.remove("bk_expenses",ins[0].id).catch(function(){});await reload();throw e}
+  }
+  await reload();
+}
+async function removePayment(e){
+  if(e.forecastId&&S.forecasts.some(function(f){return f.id===e.forecastId})){
+    await db.update("bk_forecasts",e.forecastId,{status:"open",expenseId:"",paidAt:null});
+  }
+  await db.remove("bk_expenses",e.id);
+  await reload();
+}
+function lastRate(){
+  var r=S.expenses.filter(function(e){return e.fxRate>0}).sort(function(a,b){return b.createdAt-a.createdAt})[0];
+  return r?r.fxRate:"";
+}
+function moneyLocal(n){
+  try{return new Intl.NumberFormat("en-US",{style:"currency",currency:S.settings.localCurrency||"ILS"}).format(n||0)}
+  catch(e){return (n||0).toFixed(2)}
+}
+function piLabel(piId,part){
+  var p=S.pis.find(function(x){return x.id===piId});
+  var n=p?(p.piNumber||"(no number)"):"";
+  return (p?(/^pi/i.test(n)?n:"PI "+n):"PI")+(part?" "+part:"");
+}
+/* The confirm-payment step: exchange rate is required before anything is saved. */
+function paymentDialog(o){
+  var cur=S.settings.currency||"USD",loc=S.settings.localCurrency||"ILS";
+  var supField=o.supplierId?'<div class="field">Supplier<div style="color:var(--ink);font-size:15px;font-weight:600">'+esc(supName(o.supplierId))+'</div></div>'
+    :'<label class="field">Supplier<select name="supplierId" required>'+supplierOptions("",false)+'</select></label>';
+  var settle="";
+  if(o.settleChoices&&o.settleChoices.length){
+    settle='<label class="field">Settles forecast<select name="settle"><option value="">None, this is a separate payment</option>'+
+      o.settleChoices.map(function(f){return '<option value="'+esc(f.id)+'">'+esc(monthLabel(f.month))+', '+esc(money(f.amount))+(f.piId?' ('+esc(piLabel(f.piId,f.piPart))+')':(f.note?' ('+esc(f.note)+')':''))+'</option>'}).join("")+
+      '</select></label>';
+  }
+  var body=(o.context?'<p class="muted" style="margin:0">'+esc(o.context)+'</p>':'')+supField+
+    '<div class="toolbar" style="margin:0"><label class="field grow">Payment date<input type="date" name="date" required value="'+esc(o.date||yearDate())+'"></label>'+
+    '<label class="field grow">Amount ('+cur+')<input type="number" name="amount" required step="0.01" min="0" inputmode="decimal" value="'+esc(o.amount==null?"":o.amount)+'"></label></div>'+
+    '<label class="field">Exchange rate ('+loc+' per 1 '+cur+')<input type="number" name="fx" required step="0.0001" min="0.0001" inputmode="decimal" value="'+esc(o.fxRate||lastRate())+'" placeholder="e.g. 3.65"></label>'+
+    '<div class="fxcalc" id="fxCalc"></div>'+settle+
+    '<label class="field">Note<input name="note" maxlength="200" value="'+esc(o.note||"")+'"></label>';
+  return openDialog(o.title||"Confirm payment",body,o.submitLabel||"Confirm payment",false,function(form){
+    function calc(){var a=parseFloat(form.querySelector('[name="amount"]').value),r=parseFloat(form.querySelector('[name="fx"]').value);
+      $("#fxCalc").innerHTML=(a>=0&&r>0)?esc(money(a))+' at '+r+' = <strong>'+esc(moneyLocal(round2(a*r)))+'</strong>':'Enter the amount and exchange rate';}
+    form.querySelector('[name="amount"]').addEventListener("input",calc);form.querySelector('[name="fx"]').addEventListener("input",calc);calc();
+    if(!o.focusAmount)setTimeout(function(){form.querySelector('[name="fx"]').focus();form.querySelector('[name="fx"]').select()},0);
+  }).then(function(fd){
+    if(!fd)return null;
+    var amt=round2(parseFloat(fd.get("amount"))),rate=parseFloat(fd.get("fx"));
+    return {supplierId:o.supplierId||String(fd.get("supplierId")),date:String(fd.get("date")),amount:amt,fxRate:rate,localAmount:round2(amt*rate),
+            note:String(fd.get("note")).trim(),settle:String(fd.get("settle")||"")};
+  });
+}
+function markPaid(id){
+  var f=S.forecasts.find(function(x){return x.id===id});if(!f||f.status==="paid")return;
+  paymentDialog({title:"Mark as paid",context:(f.piId?piLabel(f.piId,f.piPart)+", ":"")+"forecast for "+monthLabel(f.month),
+    supplierId:f.supplierId,amount:f.amount,note:f.note,date:f.month===todayISO().slice(0,7)?todayISO():f.month+"-01",submitLabel:"Confirm and move to expenses"})
+  .then(function(p){if(!p)return;
+    recordPayment(p,f).then(function(){toast("Paid: "+money(p.amount)+" moved to expenses")}).catch(function(){});
+  });
 }
 
 /* ---------- sign-in ---------- */
@@ -332,8 +409,9 @@ async function startSession(session){
 var NAV=[
   {id:"summary",label:"Summary",icon:'<path d="M3 13h4v8H3zM10 8h4v13h-4zM17 3h4v18h-4z"/>'},
   {id:"suppliers",label:"Suppliers",icon:'<path d="M3 21V8l9-5 9 5v13M8 21v-7h8v7"/>'},
-  {id:"expenses",label:"Expenses",icon:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6"/>'},
+  {id:"pi",label:"PI",icon:'<path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/>'},
   {id:"forecast",label:"Forecast",icon:'<path d="M3 17l5-5 4 3 8-8M15 7h5v5"/>'},
+  {id:"expenses",label:"Expenses",icon:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6"/>'},
   {id:"by-supplier",label:"By supplier",icon:'<path d="M4 6h10M4 12h16M4 18h7"/>'},
   {id:"by-month",label:"By month",icon:'<path d="M4 5h16v16H4zM4 10h16M9 3v4M15 3v4"/>'}
 ];
@@ -358,7 +436,7 @@ function render(){
   if(S.mode==="login"){v.innerHTML=viewLogin();bindLogin();return}
   if(S.mode==="noaccess"){v.innerHTML=viewNoAccess();return}
   if(S.mode==="pending"||!(S.ready.s&&S.ready.e&&S.ready.c&&S.ready.f)){v.innerHTML='<p class="muted">Loading your ledger…</p>';return}
-  var html={summary:viewSummary,suppliers:viewSuppliers,expenses:viewExpenses,forecast:viewForecast,"by-supplier":viewBySupplier,"by-month":viewByMonth}[ui.view]();
+  var html={summary:viewSummary,suppliers:viewSuppliers,expenses:viewExpenses,forecast:viewForecast,pi:viewPI,"by-supplier":viewBySupplier,"by-month":viewByMonth}[ui.view]();
   var mobileSettings='<div class="mobile-settings"><button class="linkbtn" type="button" data-act="settings">Settings</button> <span class="muted" style="font-size:13px">'+($("#saveMode").textContent)+'</span></div>';
   v.innerHTML=mobileSettings+(S.canWrite?"":'<div class="notice">You have view-only access to this ledger.</div>')+html;
   bindView();
@@ -417,13 +495,9 @@ function columns(keys,act,fc,short){
 }
 
 /* ---------- forecast logic ----------
-   A forecast with a supplier is replaced once that supplier has any expense in that month.
-   A general forecast (no supplier) is replaced once the month has any expense at all. */
-function fcStatus(f){
-  var act=S.expenses.filter(function(e){return monthKey(e.date)===f.month&&(!f.supplierId||e.supplierId===f.supplierId)});
-  return {replaced:act.length>0,actual:sum(act),n:act.length};
-}
-function activeFc(pred){return S.forecasts.filter(function(f){return (!pred||pred(f))&&!fcStatus(f).replaced})}
+   A forecast stays open (and counts toward totals) until it is marked Paid,
+   which turns it into an expense. */
+function activeFc(pred){return S.forecasts.filter(function(f){return (!pred||pred(f))&&f.status!=="paid"})}
 function fcSum(list){return round2(list.reduce(function(a,f){return a+(+f.amount||0)},0))}
 function fcName(id){return id?supName(id):"General (all suppliers)"}
 function monthTotals(k){
@@ -469,7 +543,7 @@ function supplierOptions(sel,withAll){
     sortedSuppliers().map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===sel?' selected':'')+'>'+esc(s.name)+'</option>'}).join("");
 }
 function viewExpenses(){
-  var h='<h1>Expenses</h1><p class="lede">Every payment, newest first.</p>';
+  var h='<h1>Expenses</h1><p class="lede">Every payment, newest first. New expenses ask for the exchange rate before saving.</p>';
   if(S.canWrite){
     if(!S.suppliers.length){h+='<div class="addform">'+emptyBlock("Add a supplier first, then you can log what you paid them.","Add a supplier","goto-suppliers")+'</div>'}
     else h+='<form class="addform" id="expForm"><h2>Add an expense</h2><div class="toolbar" style="margin:0">'+
@@ -488,10 +562,12 @@ function viewExpenses(){
   var list=filteredExpenses();
   if(!S.expenses.length)return h+'<div class="panel">'+emptyBlock("No expenses logged yet.")+'</div>';
   if(!list.length)return h+'<div class="panel">'+emptyBlock("No expenses match these filters.","Clear filters","clear-filters")+'</div>';
-  h+='<p class="count">'+plural(list.length,"expense")+', '+money(sum(list))+' total</p><div class="tablewrap"><table><thead><tr><th>Date</th><th>Supplier</th><th>Note</th><th class="num">Amount</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
-    list.map(function(e){return '<tr><td style="white-space:nowrap">'+dateLabel(e.date)+'</td><td>'+esc(supName(e.supplierId))+'</td><td class="muted">'+esc(e.note||"")+'</td><td class="num">'+money(e.amount)+'</td>'+
+  var locTot=round2(list.reduce(function(s,e){return s+(+e.localAmount||0)},0)),loc=S.settings.localCurrency||"ILS";
+  h+='<p class="count">'+plural(list.length,"expense")+', '+money(sum(list))+' total ('+moneyLocal(locTot)+')</p><div class="tablewrap"><table><thead><tr><th>Date</th><th>Supplier</th><th>Note</th><th class="num">Amount</th><th class="num">Rate</th><th class="num">'+esc(loc)+'</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
+    list.map(function(e){return '<tr><td style="white-space:nowrap">'+dateLabel(e.date)+'</td><td>'+esc(supName(e.supplierId))+'</td><td>'+(e.piId?'<span class="tag pi">'+esc(piLabel(e.piId,e.piPart))+'</span> ':'')+'<span class="muted">'+esc(e.note||"")+'</span></td><td class="num">'+money(e.amount)+'</td>'+
+      '<td class="num muted">'+(e.fxRate?e.fxRate:'–')+'</td><td class="num">'+(e.localAmount!=null?moneyLocal(e.localAmount):'<span class="muted">–</span>')+'</td>'+
       (S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-edit-exp="'+esc(e.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-exp="'+esc(e.id)+'">Delete</button></td>':'')+'</tr>'}).join("")+
-    '<tr class="sum"><td colspan="3">Total</td><td class="num"><span>'+money(sum(list))+'</span></td>'+(S.canWrite?'<td></td>':'')+'</tr></tbody></table></div>';
+    '<tr class="sum"><td colspan="3">Total</td><td class="num"><span>'+money(sum(list))+'</span></td><td></td><td class="num"><span>'+moneyLocal(locTot)+'</span></td>'+(S.canWrite?'<td></td>':'')+'</tr></tbody></table></div>';
   return h;
 }
 
@@ -511,7 +587,7 @@ function viewBySupplier(){
     return {id:k,n:s.n,t:s.t,last:s.last,f:f,p:round2(s.t+f)};
   }).sort(function(a,b){return b.p-a.p});
   var fTot=fcSum(fcs);
-  var h='<h1>By supplier</h1><p class="lede">How much went to each supplier'+(ui.supYear==="all"?", all time.":" in "+ui.supYear+".")+(fTot?' Projected adds forecasts that have no actual yet.':'')+'</p><div class="toolbar">'+yearSelect("supYear",ui.supYear,true)+'</div>';
+  var h='<h1>By supplier</h1><p class="lede">How much went to each supplier'+(ui.supYear==="all"?", all time.":" in "+ui.supYear+".")+(fTot?' Projected adds forecasts that aren\'t paid yet.':'')+'</p><div class="toolbar">'+yearSelect("supYear",ui.supYear,true)+'</div>';
   if(!rows.length)return h+'<div class="panel">'+emptyBlock("No payments or forecasts in this period.")+'</div>';
   var max=Math.max.apply(null,rows.map(function(r){return r.t}))||1;
   h+='<div class="tablewrap"><table><thead><tr><th>Supplier</th><th class="num">Payments</th><th class="num">Last payment</th><th class="num">Share of actual</th><th class="num">Actual</th><th class="num">Forecast</th><th class="num">Projected</th></tr></thead><tbody>'+
@@ -533,17 +609,17 @@ function viewByMonth(){
     var l=S.expenses.filter(function(e){return monthKey(e.date)===k});var st=statsBySupplier(l);
     var topId=Object.keys(st).sort(function(a,b){return st[b].t-st[a].t})[0];
     var mt=monthTotals(k);
-    var replaced=S.forecasts.some(function(f){return f.month===k&&fcStatus(f).replaced});
+    var replaced=S.forecasts.some(function(f){return f.month===k&&f.status==="paid"});
     return {k:k,n:l.length,a:mt.a,f:mt.f,t:mt.t,top:topId,replaced:replaced};
   });
   var aTot=round2(rows.reduce(function(s,r){return s+r.a},0)),fTot=round2(rows.reduce(function(s,r){return s+r.f},0)),n=rows.reduce(function(s,r){return s+r.n},0);
-  var h='<h1>By month</h1><p class="lede">Monthly spending'+(ui.monYear==="all"?" across all years.":" in "+ui.monYear+".")+' Forecasts count until real expenses are logged for that month, then the actuals take over.</p><div class="toolbar">'+yearSelect("monYear",ui.monYear,true)+'</div>';
+  var h='<h1>By month</h1><p class="lede">Monthly spending'+(ui.monYear==="all"?" across all years.":" in "+ui.monYear+".")+' Forecasts count until they\'re marked paid, then the payment shows as actual.</p><div class="toolbar">'+yearSelect("monYear",ui.monYear,true)+'</div>';
   if(!keys.length||(!n&&!fTot))return h+'<div class="panel">'+emptyBlock("No payments or forecasts in this period.","Add a forecast","goto-forecast")+'</div>';
   if(keys.length<=24)h+='<section class="panel" style="margin-bottom:24px">'+columns(keys,rows.map(function(r){return r.a}),rows.map(function(r){return r.f}),ui.monYear!=="all")+'</section>';
   var active=rows.filter(function(r){return r.n}).length||1;
   h+='<div class="tablewrap"><table><thead><tr><th>Month</th><th class="num">Payments</th><th>Biggest supplier</th><th class="num">Actual</th><th class="num">Forecast</th><th class="num">Total</th></tr></thead><tbody>'+
     rows.slice().reverse().map(function(r){
-      var fcCell=r.f?money(r.f):(r.replaced?'<span class="tag off" title="Real expenses replaced the forecast">Replaced</span>':'–');
+      var fcCell=r.f?money(r.f):(r.replaced?'<span class="tag off" title="Forecast marked paid">Paid</span>':'–');
       return '<tr><td>'+(r.n?'<button class="sublink" type="button" data-month="'+r.k+'">'+esc(monthLabel(r.k))+'</button>':'<span class="muted">'+esc(monthLabel(r.k))+'</span>')+'</td><td class="num">'+r.n+'</td><td>'+(r.top?esc(supName(r.top)):'')+'</td><td class="num'+(r.a?'':' muted')+'">'+money(r.a)+'</td><td class="num fcval'+(r.f?'':' muted')+'">'+fcCell+'</td><td class="num'+(r.t?'':' muted')+'">'+money(r.t)+'</td></tr>'}).join("")+
     '<tr class="sum"><td>Total</td><td class="num">'+n+'</td><td class="muted" style="font-weight:500">Average actual '+money(aTot/active)+' per active month</td><td class="num"><span>'+money(aTot)+'</span></td><td class="num fcval">'+money(fTot)+'</td><td class="num"><span>'+money(round2(aTot+fTot))+'</span></td></tr></tbody></table></div>';
   return h;
@@ -551,18 +627,20 @@ function viewByMonth(){
 
 /* Forecast */
 var MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
-function monthFields(month){
+function monthFields(month,prefix,label){
+  prefix=prefix||"";label=label||"Month";
   var p=(month||yearMonth()).split("-"),cy=+YEAR,ys=[];
   for(var y=cy-1;y<=cy+2;y++)ys.push(String(y));
   if(ys.indexOf(p[0])<0)ys.unshift(p[0]);
-  return '<label class="field">Month<select name="m">'+MONTHS.map(function(n,i){var v=String(i+1).padStart(2,"0");return '<option value="'+v+'"'+(v===p[1]?' selected':'')+'>'+n+'</option>'}).join("")+'</select></label>'+
-         '<label class="field">Year<select name="y">'+ys.map(function(y){return '<option'+(y===p[0]?' selected':'')+'>'+y+'</option>'}).join("")+'</select></label>';
+  return '<label class="field">'+esc(label)+'<select name="'+prefix+'m">'+MONTHS.map(function(n,i){var v=String(i+1).padStart(2,"0");return '<option value="'+v+'"'+(v===p[1]?' selected':'')+'>'+n+'</option>'}).join("")+'</select></label>'+
+         '<label class="field">Year<select name="'+prefix+'y">'+ys.map(function(y){return '<option'+(y===p[0]?' selected':'')+'>'+y+'</option>'}).join("")+'</select></label>';
 }
 function fcSupplierOptions(sel){
   return '<option value=""'+(sel?'':' selected')+'>General (all suppliers)</option>'+sortedSuppliers().map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===sel?' selected':'')+'>'+esc(s.name)+'</option>'}).join("");
 }
+function fcSource(f){return (f.piId?'<span class="tag pi">'+esc(piLabel(f.piId,f.piPart))+'</span> ':'')+'<span class="muted">'+esc(f.note||"")+'</span>'}
 function viewForecast(){
-  var h='<h1>Forecast</h1><p class="lede">Planned spending for months that aren\'t booked yet. A supplier forecast is replaced once that supplier has an expense in the month. A general forecast is replaced once the month has any expense.</p>';
+  var h='<h1>Forecast</h1><p class="lede">Planned payments. Click <strong>Paid</strong> when one goes out: you confirm the exchange rate and it moves to Expenses. PI deposits and balances appear here automatically.</p>';
   if(S.canWrite){
     h+='<form class="addform" id="fcForm"><h2>Add a forecast</h2><div class="toolbar" style="margin:0">'+monthFields(yearMonth())+
       '<label class="field grow">Supplier<select name="supplierId">'+fcSupplierOptions("")+'</select></label>'+
@@ -571,21 +649,123 @@ function viewForecast(){
       '<label class="field grow">Note<input name="note" maxlength="200" placeholder="e.g. Q4 shipping estimate"></label>'+
       '<button class="btn" type="submit">Add forecast</button></div></form>';
   }
-  h+='<div class="toolbar">'+yearSelect("fcYear",ui.fcYear,true)+'</div>';
+  h+='<div class="toolbar">'+yearSelect("fcYear",ui.fcYear,true)+
+     '<label class="field">Show<select id="fcShow"><option value="open"'+(ui.fcShow==="open"?' selected':'')+'>Open only</option><option value="all"'+(ui.fcShow==="all"?' selected':'')+'>Open and paid</option></select></label></div>';
   var yr=inYear(ui.fcYear);
-  var list=S.forecasts.filter(function(f){return yr(f.month)}).sort(function(a,b){return a.month.localeCompare(b.month)||fcName(a.supplierId).localeCompare(fcName(b.supplierId))});
-  if(!list.length)return h+'<div class="panel">'+emptyBlock("No forecasts for this period.")+'</div>';
-  var activeTot=0,activeN=0;
-  h+='<div class="tablewrap"><table><thead><tr><th>Month</th><th>Supplier</th><th>Note</th><th class="num">Forecast</th><th>Status</th><th class="num">Actual</th><th class="num">Difference</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
-    list.map(function(f){var s=fcStatus(f);if(!s.replaced){activeTot+=+f.amount||0;activeN++}
-      var diff=s.replaced?round2(s.actual-(+f.amount||0)):null;
-      return '<tr><td style="white-space:nowrap">'+esc(monthLabel(f.month))+'</td><td>'+esc(fcName(f.supplierId))+'</td><td class="muted">'+esc(f.note||"")+'</td><td class="num fcval">'+money(f.amount)+'</td>'+
-        '<td>'+(s.replaced?'<span class="tag off">Replaced by actual</span>':'<span class="tag on">Active</span>')+'</td>'+
-        '<td class="num">'+(s.replaced?money(s.actual):'<span class="muted">–</span>')+'</td>'+
-        '<td class="num">'+(diff===null?'':(diff>0?'+':'')+money(diff))+'</td>'+
-        (S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-edit-fc="'+esc(f.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-fc="'+esc(f.id)+'">Delete</button></td>':'')+'</tr>'}).join("")+
-    '<tr class="sum"><td colspan="3">Still counted ('+plural(activeN,"forecast")+')</td><td class="num"><span>'+money(round2(activeTot))+'</span></td><td colspan="'+(S.canWrite?4:3)+'"></td></tr></tbody></table></div>';
+  var list=S.forecasts.filter(function(f){return yr(f.month)&&(ui.fcShow==="all"||f.status!=="paid")}).sort(function(a,b){return a.month.localeCompare(b.month)||fcName(a.supplierId).localeCompare(fcName(b.supplierId))});
+  if(!list.length)return h+'<div class="panel">'+emptyBlock(ui.fcShow==="all"?"No forecasts for this period.":"No open forecasts for this period.")+'</div>';
+  var openTot=0,openN=0;
+  h+='<div class="tablewrap"><table><thead><tr><th>Month</th><th>Supplier</th><th>Source</th><th class="num">Forecast</th><th>Status</th><th class="num">Paid</th><th class="num">Difference</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
+    list.map(function(f){var paid=f.status==="paid",e=paid?S.expenses.find(function(x){return x.id===f.expenseId}):null;
+      if(!paid){openTot+=+f.amount||0;openN++}
+      var diff=e?round2(e.amount-(+f.amount||0)):null;
+      var acts=!S.canWrite?'':paid?'<td></td>':'<td class="actions"><button class="btn small" type="button" data-pay-fc="'+esc(f.id)+'">Paid</button><button class="iconbtn" type="button" data-edit-fc="'+esc(f.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-fc="'+esc(f.id)+'">Delete</button></td>';
+      return '<tr><td style="white-space:nowrap">'+esc(monthLabel(f.month))+'</td><td>'+esc(fcName(f.supplierId))+'</td><td>'+fcSource(f)+'</td><td class="num fcval">'+money(f.amount)+'</td>'+
+        '<td>'+(paid?'<span class="tag off">Paid'+(e?' '+esc(dateLabel(e.date)):'')+'</span>':'<span class="tag on">Open</span>')+'</td>'+
+        '<td class="num">'+(e?money(e.amount):'<span class="muted">–</span>')+'</td>'+
+        '<td class="num">'+(diff===null||diff===0?'':(diff>0?'+':'')+money(diff))+'</td>'+acts+'</tr>'}).join("")+
+    '<tr class="sum"><td colspan="3">Still open ('+plural(openN,"forecast")+')</td><td class="num"><span>'+money(round2(openTot))+'</span></td><td colspan="'+(S.canWrite?4:3)+'"></td></tr></tbody></table></div>';
   return h;
+}
+
+/* PI */
+function piParts(pi){
+  return ["deposit","balance"].map(function(part){
+    var f=S.forecasts.find(function(x){return x.piId===pi.id&&x.piPart===part});
+    var amt=part==="deposit"?pi.deposit:round2(pi.total-pi.deposit);
+    var e=f&&f.status==="paid"?S.expenses.find(function(x){return x.id===f.expenseId}):null;
+    return {part:part,amount:amt,month:part==="deposit"?pi.depositMonth:pi.balanceMonth,fc:f,paid:!!(f&&f.status==="paid"),expense:e};
+  });
+}
+function partCell(p){
+  if(!p.amount)return '<span class="muted">–</span>';
+  return money(p.amount)+'<div style="margin-top:3px">'+(p.paid?'<span class="tag off">Paid'+(p.expense?' '+esc(dateLabel(p.expense.date)):'')+'</span>':'<span class="tag on">Due '+esc(p.month?monthLabel(p.month):"")+'</span>')+
+    (!p.paid&&p.fc&&S.canWrite?' <button class="iconbtn" type="button" data-pay-fc="'+esc(p.fc.id)+'">Mark paid</button>':'')+'</div>';
+}
+function piFormFields(pi){
+  pi=pi||{};var pct=pi.total?round2(pi.deposit/pi.total*100):30;
+  return '<label class="field grow">Supplier<select name="supplierId" required'+(pi.lockSupplier?' disabled':'')+'>'+supplierOptions(pi.supplierId||"",false)+'</select></label>'+
+    '<label class="field">PI number<input name="piNumber" maxlength="60" value="'+esc(pi.piNumber||"")+'" style="width:130px"></label>'+
+    '<label class="field">PI date<input type="date" name="piDate" value="'+esc(pi.piDate||yearDate())+'"></label>'+
+    '<label class="field">Total ('+esc(S.settings.currency||"USD")+')<input type="number" name="total" required step="0.01" min="0" inputmode="decimal" value="'+esc(pi.total==null?"":pi.total)+'" placeholder="0.00" style="width:140px"></label>'+
+    '<label class="field">Deposit %<input type="number" name="pct" required step="0.01" min="0" max="100" value="'+pct+'" style="width:90px"></label>'+
+    monthFields(pi.depositMonth||yearMonth(),"d","Deposit due")+
+    monthFields(pi.balanceMonth||shiftMonth(yearMonth(),2),"b","Balance due")+
+    '<label class="field grow">Note<input name="note" maxlength="200" value="'+esc(pi.note||"")+'" placeholder="Order, products"></label>';
+}
+function readPiForm(fd,fallbackSupplier){
+  var total=round2(parseFloat(fd.get("total"))),pct=parseFloat(fd.get("pct"));
+  var deposit=round2(total*Math.min(Math.max(pct,0),100)/100);
+  return {supplierId:String(fd.get("supplierId")||fallbackSupplier||""),piNumber:String(fd.get("piNumber")).trim(),piDate:String(fd.get("piDate")||"")||null,
+    total:total,deposit:deposit,depositMonth:fd.get("dy")+"-"+fd.get("dm"),balanceMonth:fd.get("by")+"-"+fd.get("bm"),note:String(fd.get("note")).trim()};
+}
+function bindPiPreview(form){
+  var out=form.querySelector(".pipreview");if(!out)return;
+  function calc(){var t=parseFloat(form.querySelector('[name="total"]').value),p=parseFloat(form.querySelector('[name="pct"]').value);
+    if(!(t>=0)||!(p>=0)){out.textContent="";return}var d=round2(t*Math.min(p,100)/100);
+    out.innerHTML='Deposit <strong>'+esc(money(d))+'</strong>, balance <strong>'+esc(money(round2(t-d)))+'</strong>. Both go to Forecast.';}
+  form.querySelector('[name="total"]').addEventListener("input",calc);form.querySelector('[name="pct"]').addEventListener("input",calc);calc();
+}
+function viewPI(){
+  var h='<h1>PI</h1><p class="lede">Proforma invoices. Each PI splits into a deposit and a balance, which show up on Forecast until they\'re marked paid.</p>';
+  if(S.canWrite){
+    if(!S.suppliers.length)h+='<div class="addform">'+emptyBlock("Add a supplier first, then you can enter their PIs.","Add a supplier","goto-suppliers")+'</div>';
+    else h+='<form class="addform" id="piForm"><h2>Add a PI</h2><div class="toolbar" style="margin:0">'+piFormFields()+
+      '<button class="btn" type="submit">Add PI</button></div><p class="pipreview muted" style="margin:12px 0 0;font-size:14px"></p></form>';
+  }
+  if(!S.pis.length)return h+'<div class="panel">'+emptyBlock("No PIs yet.")+'</div>';
+  var list=S.pis.slice().sort(function(a,b){return (b.piDate||"").localeCompare(a.piDate||"")||b.createdAt-a.createdAt});
+  var tT=0,tD=0,tB=0,tR=0;
+  h+='<div class="tablewrap"><table><thead><tr><th>PI</th><th>Supplier</th><th>Date</th><th class="num">Total</th><th>Deposit</th><th>Balance</th><th class="num">Still to pay</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
+    list.map(function(pi){var parts=piParts(pi);
+      var remaining=round2(parts.reduce(function(s,p){return s+(p.paid?0:p.amount)},0));
+      tT+=pi.total;tD+=parts[0].amount;tB+=parts[1].amount;tR+=remaining;
+      return '<tr><td><strong>'+esc(pi.piNumber||"(no number)")+'</strong>'+(pi.note?'<div class="muted" style="font-size:13px">'+esc(pi.note)+'</div>':'')+'</td><td>'+esc(supName(pi.supplierId))+'</td><td style="white-space:nowrap">'+(pi.piDate?dateLabel(pi.piDate):'')+'</td>'+
+        '<td class="num">'+money(pi.total)+'</td><td>'+partCell(parts[0])+'</td><td>'+partCell(parts[1])+'</td>'+
+        '<td class="num">'+(remaining?money(remaining):'<span class="tag off">Fully paid</span>')+'</td>'+
+        (S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-edit-pi="'+esc(pi.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-pi="'+esc(pi.id)+'">Delete</button></td>':'')+'</tr>'}).join("")+
+    '<tr class="sum"><td colspan="3">Total ('+plural(list.length,"PI")+')</td><td class="num"><span>'+money(round2(tT))+'</span></td><td>'+money(round2(tD))+'</td><td>'+money(round2(tB))+'</td><td class="num"><span>'+money(round2(tR))+'</span></td>'+(S.canWrite?'<td></td>':'')+'</tr></tbody></table></div>';
+  return h;
+}
+async function savePiForecasts(piId,pi){
+  var parts=[{part:"deposit",amount:pi.deposit,month:pi.depositMonth},{part:"balance",amount:round2(pi.total-pi.deposit),month:pi.balanceMonth}];
+  var skippedPaid=0;
+  for(var i=0;i<parts.length;i++){var p=parts[i];
+    var f=S.forecasts.find(function(x){return x.piId===piId&&x.piPart===p.part});
+    var note="";
+    if(f&&f.status==="paid"){if(Math.abs(f.amount-p.amount)>0.004)skippedPaid++;continue}
+    if(p.amount>0){
+      if(f)await db.update("bk_forecasts",f.id,{amount:p.amount,month:p.month,supplierId:pi.supplierId,note:note});
+      else await db.insert("bk_forecasts",[{month:p.month,supplierId:pi.supplierId,amount:p.amount,note:note,piId:piId,piPart:p.part,status:"open"}]);
+    } else if(f) await db.remove("bk_forecasts",f.id);
+  }
+  return skippedPaid;
+}
+async function addPi(pi){
+  var ins=await db.insert("bk_pis",[pi]);
+  try{await savePiForecasts(ins[0].id,pi)}
+  catch(e){await db.remove("bk_forecasts",S.forecasts.filter(function(f){return f.piId===ins[0].id}).map(function(f){return f.id})).catch(function(){});
+    await db.remove("bk_pis",ins[0].id).catch(function(){});await reload();throw e}
+  await reload();
+}
+function editPi(id){
+  var pi=S.pis.find(function(x){return x.id===id});if(!pi)return;
+  var anyPaid=piParts(pi).some(function(p){return p.paid});
+  openDialog("Edit PI",'<div class="toolbar" style="margin:0">'+piFormFields(Object.assign({lockSupplier:anyPaid},pi))+'</div><p class="pipreview muted" style="margin:0;font-size:14px"></p>'+
+    (anyPaid?'<p class="muted" style="margin:0;font-size:13px">Parts already paid stay as they are. Changes apply to the open parts only.</p>':''),"Save changes",false,bindPiPreview).then(async function(fd){
+    if(!fd)return;var d=readPiForm(fd,pi.supplierId);
+    try{await db.update("bk_pis",id,d);var skipped=await savePiForecasts(id,d);await reload();
+      toast(skipped?"PI saved. The paid part wasn't changed.":"PI saved")}catch(e){}
+  });
+}
+function deletePi(id){
+  var pi=S.pis.find(function(x){return x.id===id});if(!pi)return;
+  if(piParts(pi).some(function(p){return p.paid})){toast("Part of this PI is already paid. Delete that expense first if you need to remove the PI.");return}
+  openDialog("Delete PI "+(pi.piNumber||"")+"?",'<p style="margin:0" class="muted">'+esc(supName(pi.supplierId))+', '+money(pi.total)+'. Its open deposit and balance forecasts are removed too.</p>',"Delete PI",true).then(async function(ok){
+    if(!ok)return;
+    try{var ids=S.forecasts.filter(function(f){return f.piId===id}).map(function(f){return f.id});
+      if(ids.length)await db.remove("bk_forecasts",ids);await db.remove("bk_pis",id);await reload();toast("PI deleted")}catch(e){}
+  });
 }
 
 /* ---------- interactions ---------- */
@@ -601,12 +781,15 @@ function bindView(){
   if(ef)ef.addEventListener("submit",function(ev){ev.preventDefault();var f=new FormData(ef);var amt=round2(parseFloat(f.get("amount")));
     if(!f.get("supplierId")){toast("Choose a supplier.");return}
     if(!(amt>=0)){toast("Enter the amount paid.");return}
-    var btn=ef.querySelector("button[type=submit]");btn.disabled=true;
-    var keepSup=f.get("supplierId"),keepDate=f.get("date");
-    store.addExpense({supplierId:keepSup,date:keepDate,amount:amt,note:String(f.get("note")).trim(),createdAt:Date.now()}).then(function(){toast("Expense added: "+money(amt));
-      // keep supplier + date for fast entry of several payments
-      setTimeout(function(){var nf=$("#expForm");if(nf){nf.supplierId.value=keepSup;nf.date.value=keepDate;nf.amount.focus()}},0);
-    }).catch(function(){}).finally(function(){btn.disabled=false});
+    var keepSup=String(f.get("supplierId")),keepDate=String(f.get("date"));
+    var open=S.forecasts.filter(function(x){return x.status!=="paid"&&x.supplierId===keepSup}).sort(function(a,b){return a.month.localeCompare(b.month)});
+    paymentDialog({title:"Confirm expense",supplierId:keepSup,date:keepDate,amount:amt,note:String(f.get("note")).trim(),settleChoices:open,submitLabel:"Save expense"}).then(function(p){
+      if(!p)return;var fc=p.settle?S.forecasts.find(function(x){return x.id===p.settle}):null;
+      recordPayment(p,fc).then(function(){toast("Expense added: "+money(p.amount)+(fc?", forecast marked paid":""));
+        // keep supplier + date for fast entry of several payments
+        setTimeout(function(){var nf=$("#expForm");if(nf){nf.querySelector('[name="supplierId"]').value=keepSup;nf.querySelector('[name="date"]').value=keepDate;nf.querySelector('[name="amount"]').focus()}},0);
+      }).catch(function(){});
+    });
   });
   var fs=$("#fSupplier",v);if(fs)fs.addEventListener("change",function(){ui.fSupplier=fs.value;render()});
   var fm=$("#fMonth",v);if(fm)fm.addEventListener("change",function(){ui.fMonth=fm.value;render()});
@@ -617,12 +800,20 @@ function bindView(){
     var start=f.get("y")+"-"+f.get("m"),sup=String(f.get("supplierId")||""),n=+f.get("repeat")||1,note=String(f.get("note")).trim();
     var add=[],skipped=0;
     for(var i=0;i<n;i++){var mk=shiftMonth(start,i);
-      if(S.forecasts.some(function(x){return x.month===mk&&(x.supplierId||"")===sup})){skipped++;continue}
-      add.push({month:mk,supplierId:sup,amount:amt,note:note,createdAt:Date.now()+i});}
+      if(S.forecasts.some(function(x){return x.month===mk&&(x.supplierId||"")===sup&&!x.piId&&x.status!=="paid"})){skipped++;continue}
+      add.push({month:mk,supplierId:sup,amount:amt,note:note,status:"open"});}
     if(!add.length){toast("A forecast already exists for "+(n>1?"those months":"that month")+". Edit it instead.");return}
     var btn=ff.querySelector("button[type=submit]");btn.disabled=true;
     store.addForecasts(add).then(function(){toast(plural(add.length,"forecast")+" added"+(skipped?", "+skipped+" skipped (already set)":""));ui.fcYear=add[0].month.slice(0,4);render()}).catch(function(){}).finally(function(){btn.disabled=false});
   });
+  var pf=$("#piForm",v);
+  if(pf){bindPiPreview(pf);pf.addEventListener("submit",function(ev){ev.preventDefault();var d=readPiForm(new FormData(pf));
+    if(!d.supplierId){toast("Choose a supplier.");return}
+    if(!(d.total>0)){toast("Enter the PI total.");return}
+    var btn=pf.querySelector("button[type=submit]");btn.disabled=true;
+    addPi(d).then(function(){toast("PI added. Deposit and balance are on Forecast.")}).catch(function(){}).finally(function(){btn.disabled=false});
+  });}
+  var fsh=$("#fcShow",v);if(fsh)fsh.addEventListener("change",function(){ui.fcShow=fsh.value;render()});
   var fy=$("#fcYear",v);if(fy)fy.addEventListener("change",function(){ui.fcYear=fy.value;render()});
   var sy=$("#supYear",v);if(sy)sy.addEventListener("change",function(){ui.supYear=sy.value;render()});
   var my=$("#monYear",v);if(my)my.addEventListener("change",function(){ui.monYear=my.value;render()});
@@ -637,6 +828,9 @@ document.addEventListener("click",function(ev){
   if(d.delSup)return deleteSupplier(d.delSup);
   if(d.editExp)return editExpense(d.editExp);
   if(d.delExp)return deleteExpense(d.delExp);
+  if(d.payFc)return markPaid(d.payFc);
+  if(d.editPi)return editPi(d.editPi);
+  if(d.delPi)return deletePi(d.delPi);
   if(d.editFc)return editForecast(d.editFc);
   if(d.delFc)return deleteForecast(d.delFc);
   if(d.act==="goto-forecast")return go("forecast");
@@ -648,7 +842,7 @@ document.addEventListener("click",function(ev){
 });
 
 /* ---------- dialogs ---------- */
-function openDialog(title,bodyHtml,submitLabel,danger){
+function openDialog(title,bodyHtml,submitLabel,danger,onOpen){
   return new Promise(function(resolve){
     var dlg=$("#dlg");
     dlg.innerHTML='<form method="dialog"><h2>'+esc(title)+'</h2>'+bodyHtml+'<div class="dlg-actions"><button class="btn ghost" value="cancel" type="button" data-close>Cancel</button><button class="btn'+(danger?' danger':'')+'" value="ok" type="submit">'+esc(submitLabel)+'</button></div></form>';
@@ -658,7 +852,8 @@ function openDialog(title,bodyHtml,submitLabel,danger){
     form.addEventListener("submit",function(ev){ev.preventDefault();if(!form.reportValidity())return;finish(new FormData(form))});
     dlg.addEventListener("cancel",function(){finish(null)},{once:true});
     dlg.showModal();
-    var first=form.querySelector("input,select,textarea");if(first)first.focus();
+    var first=form.querySelector("input:not([disabled]),select:not([disabled]),textarea");if(first)first.focus();
+    if(onOpen)onOpen(form);
   });
 }
 function editSupplier(id){
@@ -678,52 +873,67 @@ function deleteSupplier(id){
   if(n){toast(supName(id)+" has "+plural(n,"expense")+". Delete or move them to another supplier first.");return}
   var nf=S.forecasts.filter(function(f){return f.supplierId===id}).length;
   if(nf){toast(supName(id)+" has "+plural(nf,"forecast")+". Delete or move them first.");return}
+  var np=S.pis.filter(function(p){return p.supplierId===id}).length;
+  if(np){toast(supName(id)+" has "+plural(np,"PI")+". Delete them first.");return}
   openDialog("Delete "+supName(id)+"?",'<p style="margin:0" class="muted">This supplier has no expenses. Deleting can\'t be undone.</p>',"Delete supplier",true).then(function(f){
     if(f)store.deleteSupplier(id).then(function(){toast("Supplier deleted")}).catch(function(){});
   });
 }
 function editExpense(id){
   var e=S.expenses.find(function(x){return x.id===id});if(!e)return;
+  var cur=S.settings.currency||"USD",loc=S.settings.localCurrency||"ILS";
   openDialog("Edit expense",
-    '<label class="field">Supplier<select name="supplierId" required>'+supplierOptions(e.supplierId,false)+'</select></label>'+
+    (e.piId?'<p class="muted" style="margin:0"><span class="tag pi">'+esc(piLabel(e.piId,e.piPart))+'</span></p>':'')+
+    '<label class="field">Supplier<select name="supplierId" required'+(e.forecastId?' disabled':'')+'>'+supplierOptions(e.supplierId,false)+'</select></label>'+
     '<label class="field">Date<input type="date" name="date" required value="'+esc(e.date)+'"></label>'+
-    '<label class="field">Amount paid<input type="number" name="amount" required step="0.01" min="0" inputmode="decimal" value="'+esc(e.amount)+'"></label>'+
-    '<label class="field">Note<input name="note" maxlength="200" value="'+esc(e.note||"")+'"></label>',"Save changes").then(function(f){
-      if(!f)return;
-      store.updateExpense(id,{supplierId:f.get("supplierId"),date:f.get("date"),amount:round2(parseFloat(f.get("amount"))),note:String(f.get("note")).trim()}).then(function(){toast("Changes saved")}).catch(function(){});
+    '<label class="field">Amount ('+cur+')<input type="number" name="amount" required step="0.01" min="0" inputmode="decimal" value="'+esc(e.amount)+'"></label>'+
+    '<label class="field">Exchange rate ('+loc+' per 1 '+cur+')<input type="number" name="fx" required step="0.0001" min="0.0001" inputmode="decimal" value="'+esc(e.fxRate||lastRate())+'"></label>'+
+    '<div class="fxcalc" id="fxCalc"></div>'+
+    '<label class="field">Note<input name="note" maxlength="200" value="'+esc(e.note||"")+'"></label>',"Save changes",false,function(form){
+      function calc(){var a=parseFloat(form.querySelector('[name="amount"]').value),r=parseFloat(form.querySelector('[name="fx"]').value);
+        $("#fxCalc").innerHTML=(a>=0&&r>0)?esc(money(a))+' at '+r+' = <strong>'+esc(moneyLocal(round2(a*r)))+'</strong>':'Enter the amount and exchange rate';}
+      form.querySelector('[name="amount"]').addEventListener("input",calc);form.querySelector('[name="fx"]').addEventListener("input",calc);calc();
+    }).then(function(f){
+      if(!f)return;var amt=round2(parseFloat(f.get("amount"))),rate=parseFloat(f.get("fx"));
+      store.updateExpense(id,{supplierId:String(f.get("supplierId")||e.supplierId),date:f.get("date"),amount:amt,fxRate:rate,localAmount:round2(amt*rate),note:String(f.get("note")).trim()}).then(function(){toast("Changes saved")}).catch(function(){});
     });
 }
 function deleteExpense(id){
   var e=S.expenses.find(function(x){return x.id===id});if(!e)return;
-  openDialog("Delete this expense?",'<p style="margin:0" class="muted">'+esc(supName(e.supplierId))+', '+dateLabel(e.date)+', '+money(e.amount)+'. Deleting can\'t be undone.</p>',"Delete expense",true).then(function(f){
-    if(f)store.deleteExpense(id).then(function(){toast("Expense deleted")}).catch(function(){});
+  var fcBack=e.forecastId&&S.forecasts.some(function(f){return f.id===e.forecastId});
+  openDialog("Delete this expense?",'<p style="margin:0" class="muted">'+esc(supName(e.supplierId))+', '+dateLabel(e.date)+', '+money(e.amount)+'.'+(fcBack?' The forecast it paid goes back to open.':'')+' Deleting can\'t be undone.</p>',"Delete expense",true).then(function(f){
+    if(f)removePayment(e).then(function(){toast(fcBack?"Expense deleted, forecast reopened":"Expense deleted")}).catch(function(){});
   });
 }
 function editForecast(id){
   var f=S.forecasts.find(function(x){return x.id===id});if(!f)return;
+  if(f.piId){toast("This is part of "+piLabel(f.piId)+". Change it on the PI page.");go("pi");return}
   openDialog("Edit forecast",
     '<div class="toolbar" style="margin:0">'+monthFields(f.month)+'</div>'+
     '<label class="field">Supplier<select name="supplierId">'+fcSupplierOptions(f.supplierId||"")+'</select></label>'+
     '<label class="field">Amount<input type="number" name="amount" required step="0.01" min="0" inputmode="decimal" value="'+esc(f.amount)+'"></label>'+
     '<label class="field">Note<input name="note" maxlength="200" value="'+esc(f.note||"")+'"></label>',"Save changes").then(function(fd){
       if(!fd)return;var mk=fd.get("y")+"-"+fd.get("m"),sup=String(fd.get("supplierId")||"");
-      if(S.forecasts.some(function(x){return x.id!==id&&x.month===mk&&(x.supplierId||"")===sup})){toast("Another forecast already covers "+fcName(sup)+" in "+monthLabel(mk)+".");return}
+      if(S.forecasts.some(function(x){return x.id!==id&&x.month===mk&&(x.supplierId||"")===sup&&!x.piId&&x.status!=="paid"})){toast("Another open forecast already covers "+fcName(sup)+" in "+monthLabel(mk)+".");return}
       store.updateForecast(id,{month:mk,supplierId:sup,amount:round2(parseFloat(fd.get("amount"))),note:String(fd.get("note")).trim()}).then(function(){toast("Changes saved")}).catch(function(){});
     });
 }
 function deleteForecast(id){
   var f=S.forecasts.find(function(x){return x.id===id});if(!f)return;
+  if(f.piId){toast("This is part of "+piLabel(f.piId)+". Edit or delete the PI instead.");go("pi");return}
   openDialog("Delete this forecast?",'<p style="margin:0" class="muted">'+esc(fcName(f.supplierId))+', '+esc(monthLabel(f.month))+', '+money(f.amount)+'.</p>',"Delete forecast",true).then(function(ok){
     if(ok)store.deleteForecast(id).then(function(){toast("Forecast deleted")}).catch(function(){});
   });
 }
 function editSettings(){
   if(!S.canWrite){toast("You have view-only access.");return}
-  var cur=["USD","ILS","EUR","GBP"];
+  var cur=["USD","ILS","EUR","GBP"],loc=["ILS","USD","EUR","GBP","CNY"];
+  function sel(name,list,val){return '<select name="'+name+'">'+list.map(function(c){return '<option value="'+c+'"'+(c===val?' selected':'')+'>'+c+'</option>'}).join("")+'</select>'}
   openDialog("Settings",
-    '<label class="field">Currency<select name="currency">'+cur.map(function(c){return '<option value="'+c+'"'+(c===S.settings.currency?' selected':'')+'>'+c+'</option>'}).join("")+'</select></label>',"Save settings").then(function(f){
-      if(!f)return;var d={currency:String(f.get("currency"))};
-      if(d.currency===S.settings.currency)return;
+    '<label class="field">Ledger currency (amounts, PIs, forecasts)'+sel("currency",cur,S.settings.currency)+'</label>'+
+    '<label class="field">Local currency (exchange rate converts into this)'+sel("localCurrency",loc,S.settings.localCurrency||"ILS")+'</label>',"Save settings").then(function(f){
+      if(!f)return;var d={currency:String(f.get("currency")),localCurrency:String(f.get("localCurrency"))};
+      if(d.currency===S.settings.currency&&d.localCurrency===S.settings.localCurrency)return;
       store.saveSettings(d).then(function(){toast("Settings saved")}).catch(function(){});
     });
 }
@@ -732,7 +942,7 @@ function editSettings(){
 function csvCell(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function exportCsv(){
   var list=filteredExpenses();
-  var lines=[["Date","Supplier","Amount","Currency","Note"].join(",")].concat(list.map(function(e){return [e.date,supName(e.supplierId),(+e.amount).toFixed(2),S.settings.currency,e.note||""].map(csvCell).join(",")}));
+  var lines=[["Date","Supplier","Amount","Currency","Exchange rate","Local amount","Local currency","PI","Note"].join(",")].concat(list.map(function(e){return [e.date,supName(e.supplierId),(+e.amount).toFixed(2),S.settings.currency,e.fxRate||"",e.localAmount!=null?(+e.localAmount).toFixed(2):"",S.settings.localCurrency||"ILS",e.piId?piLabel(e.piId,e.piPart):"",e.note||""].map(csvCell).join(",")}));
   var url=URL.createObjectURL(new Blob(["\ufeff"+lines.join("\n")],{type:"text/csv;charset=utf-8"}));
   var a=document.createElement("a");a.href=url;a.download="elight-expenses-"+todayISO()+".csv";document.body.appendChild(a);a.click();a.remove();
   setTimeout(function(){URL.revokeObjectURL(url)},1000);
