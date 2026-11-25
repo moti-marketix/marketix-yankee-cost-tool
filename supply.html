@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Elight Supply &amp; QC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<style>
+:root{
+  --bg:#F2F4F7; --surface:#FFFFFF; --ink:#16202B; --muted:#5B6878; --rule:#CDD5DF; --rule-soft:#E4E9EF;
+  --accent:#1E4F7A; --accent-ink:#FFFFFF; --accent-soft:#DCE8F3; --danger:#A93D2C; --danger-soft:#F6E1DC;
+  --warn:#8A5A00; --warn-soft:#FBEFD5; --ok:#1D6A4C; --ok-soft:#DCEDE3;
+  --font:"Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E141B; --surface:#151E28; --ink:#E1E8F0; --muted:#94A3B4; --rule:#2A3746; --rule-soft:#1D2834;
+    --accent:#6FA8DC; --accent-ink:#0B1118; --accent-soft:#1C3247; --danger:#E67A66; --danger-soft:#3A201B;
+    --warn:#E3B45A; --warn-soft:#33280F; --ok:#5CC497; --ok-soft:#1E3A2E; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E141B; --surface:#151E28; --ink:#E1E8F0; --muted:#94A3B4; --rule:#2A3746; --rule-soft:#1D2834;
+  --accent:#6FA8DC; --accent-ink:#0B1118; --accent-soft:#1C3247; --danger:#E67A66; --danger-soft:#3A201B;
+  --warn:#E3B45A; --warn-soft:#33280F; --ok:#5CC497; --ok-soft:#1E3A2E; color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:100%}
+.nav{position:sticky;top:env(safe-area-inset-top,0px);height:100vh;border-right:1px solid var(--rule);padding:28px 16px;display:flex;flex-direction:column;gap:28px}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.01em;line-height:1.25}
+.brand small{display:block;font-weight:500;font-size:13px;color:var(--muted)}
+.nav ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:6px;text-decoration:none;color:var(--ink);font-weight:500}
+.nav a:hover{background:var(--rule-soft)}
+.nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
+.nav a svg{width:18px;height:18px;flex:none}
+.nav-foot{margin-top:auto;font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;text-align:left;font-weight:500}
+main{padding:32px 40px 80px;min-width:0}
+h1{font-size:26px;line-height:1.2;margin:0 0 6px;letter-spacing:-.02em;font-weight:800}
+.lede{color:var(--muted);margin:0 0 24px}
+h2{font-size:16px;margin:0 0 12px;font-weight:700}
+.crumb{font-size:14px;margin-bottom:10px}
+.panel{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:18px;margin-bottom:20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px 14px}
+.card .k{font-size:12px;color:var(--muted);font-weight:500}
+.card .v{font-size:19px;font-weight:700}
+.card .s{font-size:12px;color:var(--muted)}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:500;min-width:0}
+.field input,.field select,.field textarea{min-width:0;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--surface);color:var(--ink);font-size:15px}
+.field textarea{resize:vertical;min-height:80px}
+.grow{flex:1;min-width:160px}
+.btn{padding:8px 14px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--accent)}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.small{padding:4px 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--rule);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--rule-soft);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:12.5px;background:var(--surface);white-space:nowrap}
+td.num,th.num{text-align:right;white-space:nowrap}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover td{background:var(--rule-soft)}
+tr.sum td{font-weight:700;border-top:1px solid var(--ink)}
+tr.flag td{background:var(--warn-soft)}
+tr.flag.bad td{background:var(--danger-soft)}
+td.actions{text-align:right;white-space:nowrap}
+.iconbtn{background:none;border:0;padding:4px 8px;border-radius:4px;cursor:pointer;color:var(--muted);font-size:13px;font-weight:500}
+.iconbtn:hover{color:var(--ink);background:var(--rule)}
+.iconbtn.del:hover{color:#fff;background:var(--danger)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.bad{background:var(--danger-soft);color:var(--danger)}
+.tag.info{background:var(--accent-soft);color:var(--accent)}
+.tag.off{background:var(--rule-soft);color:var(--muted)}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.issues{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.issues li{display:flex;gap:10px;align-items:baseline;font-size:14px}
+.steps{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 16px}
+.step{font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:14px;background:var(--rule-soft);color:var(--muted)}
+.step.done{background:var(--ok-soft);color:var(--ok)}
+.step.now{background:var(--accent);color:var(--accent-ink)}
+.head{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-start}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px 20px;font-size:14px}
+.meta .k{font-size:12px;color:var(--muted)}
+.drop{border:2px dashed var(--rule);border-radius:8px;padding:18px;text-align:center;color:var(--muted);font-size:14px}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.filelist{list-style:none;margin:0;padding:0}
+.filelist li{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule-soft);font-size:14px}
+.filelist li .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notesbox{white-space:pre-wrap;font-size:14px}
+.empty{padding:36px 20px;text-align:center;color:var(--muted)}
+.empty .btn{margin-top:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.lock{max-width:380px;margin:14vh auto 0}
+dialog{border:1px solid var(--rule);border-radius:10px;padding:0;background:var(--surface);color:var(--ink);width:min(560px,calc(100% - 32px));max-height:calc(100vh - 40px)}
+dialog::backdrop{background:rgba(10,16,24,.5)}
+dialog form{padding:22px;display:flex;flex-direction:column;gap:14px}
+dialog h2{margin:0}
+.dlg-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:6px;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:6px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;max-width:calc(100% - 32px)}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (prefers-reduced-motion: reduce){#toast{transition:none}}
+body.locked .nav{display:none}
+body.locked .app{grid-template-columns:1fr}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr}
+  .nav{position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;z-index:20;flex-direction:row;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));border-right:0;border-top:1px solid var(--rule);background:var(--surface)}
+  .brand,.nav-foot{display:none}
+  .nav ul{flex-direction:row;width:100%;justify-content:space-around}
+  .nav a{flex-direction:column;gap:2px;font-size:11px;padding:6px 8px}
+  main{padding:22px 14px 110px}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="nav" aria-label="Sections">
+    <div class="brand">Elight Supply &amp; QC<small>Orders, PIs, spec sheets</small></div>
+    <ul id="navList"></ul>
+    <div class="nav-foot">
+      <button class="linkbtn" type="button" data-act="settings">Settings</button>
+      <button class="linkbtn" type="button" data-act="lock">Lock</button>
+    </div>
+  </nav>
+  <main id="view"><p class="muted">Loading…</p></main>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+"use strict";
+/* ---------- config ---------- */
+var CONFIG={
+  SUPABASE_URL:"https://oceomxioxqykmoombnfy.supabase.co",
+  SUPABASE_KEY:"sb_publishable_z1SETwLXb7MOygL4xqKpAQ_Uj5-Wvdh",
+  BUCKET:"sc-files"
+};
+var BRANDS=["Yankee","Evercover"];
+var STATUSES=[
+  {id:"draft",label:"Draft"},{id:"po_sent",label:"PO sent"},{id:"pi_received",label:"PI received"},
+  {id:"confirmed",label:"PI confirmed"},{id:"production",label:"In production"},{id:"inspection",label:"Inspection"},
+  {id:"shipped",label:"Shipped"},{id:"delivered",label:"Delivered"}
+];
+var FILE_KINDS=[{id:"po",label:"PO"},{id:"pi",label:"PI"},{id:"other",label:"Other"}];
+var COLS={
+  sc_items:["id","brand","sku","asin","fnsku","barcode","description","family","color","size","unit_price","master_qty","inner_qty","notes","created_at","updated_at"],
+  sc_specs:["id","item_id","version","file_path","file_name","file_size","note","created_at"],
+  sc_orders:["id","brand","po_number","title","supplier","supplier_address","markets","po_date","due_date","currency","status","deposit_pct","pi_number","pi_date","pi_total","pi_deposit","pi_terms","notes","status_log","created_at","updated_at"],
+  sc_lines:["id","order_id","line_no","sku","description","asin","fnsku","family","qty","qty_split","unit_price","required_delivery","note","pi_sku","pi_qty","pi_price","spec_id","created_at"],
+  sc_files:["id","order_id","kind","file_path","file_name","file_size","note","created_at"]
+};
+
+/* ---------- state ---------- */
+var S={items:[],specs:[],orders:[],lines:[],files:[],settings:{},filesKey:"",loaded:false};
+var ui={view:"orders",orderId:null,brand:"",status:"open",itemQuery:"",onlyIssues:false};
+var sb=null,PIN="";
+try{PIN=localStorage.getItem("elight-sc-pin")||""}catch(e){}
+
+/* ---------- helpers ---------- */
+function $(s,r){return (r||document).querySelector(s)}
+function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))}
+function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function uuid(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,function(c){var r=Math.random()*16|0;return (c==="x"?r:(r&3|8)).toString(16)})}
+function r2(n){return Math.round((+n||0)*100)/100}
+function r4(n){return Math.round((+n||0)*10000)/10000}
+function num(v){if(v==null||v==="")return null;var n=parseFloat(String(v).replace(/[^0-9.\-]/g,""));return isNaN(n)?null:n}
+function money(n,cur){if(n==null||n==="")return "–";try{return new Intl.NumberFormat("en-US",{style:"currency",currency:cur||"USD"}).format(n)}catch(e){return (+n).toFixed(2)}}
+function qty(n){if(n==null||n==="")return "–";return new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(n)}
+function todayISO(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function dateLabel(iso){if(!iso)return "";var p=String(iso).slice(0,10).split("-");if(p.length<3)return iso;var d=new Date(+p[0],+p[1]-1,+p[2]);return d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})}
+function normSku(s){return String(s||"").toUpperCase().replace(/[\s_\-.]/g,"")}
+function safeName(s){return String(s||"file").normalize("NFKD").replace(/[^\w.\-]+/g,"_").replace(/_+/g,"_").slice(-120)}
+function plural(n,w,p){return n+" "+(n===1?w:(p||w+"s"))}
+function toast(msg,ms){var t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("show")},ms||2800)}
+function statusLabel(id){var s=STATUSES.find(function(x){return x.id===id});return s?s.label:id}
+function statusIdx(id){return STATUSES.findIndex(function(x){return x.id===id})}
+function blank(tbl,extra){var o={};COLS[tbl].forEach(function(c){o[c]=null});o.id=uuid();o.created_at=new Date().toISOString();return Object.assign(o,extra||{})}
+function fmtSize(b){if(!b)return "";return b>1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB"}
+function downloadBlob(blob,name){var u=URL.createObjectURL(blob);var a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},2000)}
+function orderName(o){return (o.po_number?o.po_number+" ":"")+(o.title||(o.po_number?"":"Untitled order"))}
+function orderFolder(o){return safeName((o.po_number||"Order")+" "+(o.brand||"")+" "+(o.markets||"")).replace(/_/g," ").trim()}
+
+/* ---------- data layer (every call carries the PIN; the database checks it) ---------- */
+function rpcErr(r){
+  if(r.error){var m=r.error.message||"";
+    if(r.error.code==="23505")toast("That already exists (duplicate SKU or record).");
+    else if(r.error.code==="PGRST202"||/sc_load|sc_put|function/.test(m))toast("The database isn't set up yet. Run the setup SQL in Supabase.",5000);
+    else toast("Couldn't save: "+m,5000);
+    throw r.error;}
+  if(r.data&&r.data.error){if(r.data.error==="pin"||r.data.error==="locked"){lockOut(r.data.error);}else toast("Error: "+r.data.error);throw new Error(r.data.error)}
+  return r.data;
+}
+var api={
+  load:function(){return sb.rpc("sc_load",{p:PIN}).then(rpcErr)},
+  put:function(tbl,rows){rows=[].concat(rows);if(!rows.length)return Promise.resolve();
+    rows=rows.map(function(r){var o={};COLS[tbl].forEach(function(c){o[c]=r[c]===undefined?null:r[c]});return o});
+    return sb.rpc("sc_put",{p:PIN,tbl:tbl,rows:rows}).then(rpcErr)},
+  del:function(tbl,ids){ids=[].concat(ids);if(!ids.length)return Promise.resolve();return sb.rpc("sc_del",{p:PIN,tbl:tbl,ids:ids}).then(rpcErr)},
+  settings:function(s){return sb.rpc("sc_save_settings",{p:PIN,s:s}).then(rpcErr)},
+  setPin:function(np){return sb.rpc("sc_set_pin",{p:PIN,newpin:np}).then(rpcErr)}
+};
+var store={
+  path:function(){return Array.prototype.slice.call(arguments).join("/")},
+  upload:function(path,file){return sb.storage.from(CONFIG.BUCKET).upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"}).then(function(r){if(r.error){toast("Upload failed: "+r.error.message,5000);throw r.error}return path})},
+  blob:function(path){return sb.storage.from(CONFIG.BUCKET).download(path).then(function(r){if(r.error)throw r.error;return r.data})},
+  url:function(path){return sb.storage.from(CONFIG.BUCKET).createSignedUrl(path,900).then(function(r){if(r.error)throw r.error;return r.data.signedUrl})},
+  remove:function(paths){paths=[].concat(paths).filter(Boolean);if(!paths.length)return Promise.resolve();return sb.storage.from(CONFIG.BUCKET).remove(paths)}
+};
+function openFile(path){
+  var w=window.open("","_blank");
+  store.url(path).then(function(u){if(w)w.location=u;else location.href=u}).catch(function(){if(w)w.close();toast("Couldn't open the file.")});
+}
+async function reload(){
+  var d=await api.load();
+  S.items=d.items||[];S.specs=d.specs||[];S.orders=d.orders||[];S.lines=d.lines||[];S.files=d.files||[];
+  S.settings=d.settings||{};S.filesKey=d.files_key;S.loaded=true;render();
+}
+
+/* ---------- derived data ---------- */
+function itemBySku(sku){var n=normSku(sku);return S.items.find(function(i){return normSku(i.sku)===n})}
+function specsFor(itemId){return S.specs.filter(function(s){return s.item_id===itemId}).sort(function(a,b){return b.version-a.version})}
+function currentSpec(item){return item?specsFor(item.id)[0]||null:null}
+function lineSpec(l){if(l.spec_id){var s=S.specs.find(function(x){return x.id===l.spec_id});if(s)return {spec:s,frozen:true}}var it=itemBySku(l.sku);var c=currentSpec(it);return c?{spec:c,frozen:false}:null}
+function orderLines(id){return S.lines.filter(function(l){return l.order_id===id}).sort(function(a,b){return (a.line_no||0)-(b.line_no||0)})}
+function orderFiles(id,kind){return S.files.filter(function(f){return f.order_id===id&&(!kind||f.kind===kind)}).sort(function(a,b){return String(a.created_at).localeCompare(String(b.created_at))})}
+function markets(o){return String(o.markets||"").split(/[,\/+]+/).map(function(s){return s.trim()}).filter(Boolean)}
+var MARKET_ORDER=["USA","US","CA","EU","UK","DE"];
+function splitKeys(lines){var k={};lines.forEach(function(l){if(l.qty_split)Object.keys(l.qty_split).forEach(function(m){k[m]=1})});
+  return Object.keys(k).sort(function(a,b){var ia=MARKET_ORDER.indexOf(a),ib=MARKET_ORDER.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b)})}
+function hasPI(o,lines){return !!(o.pi_number||o.pi_total||lines.some(function(l){return l.pi_qty!=null||l.pi_price!=null}))}
+function totals(o){
+  var L=orderLines(o.id),t={lines:L.length,qty:0,po:0,piQty:0,pi:0,hasPI:hasPI(o,L)};
+  L.forEach(function(l){t.qty+=+l.qty||0;t.po+=(+l.qty||0)*(+l.unit_price||0);
+    if(l.pi_qty!=null||l.pi_price!=null){var q=l.pi_qty!=null?+l.pi_qty:(+l.qty||0),p=l.pi_price!=null?+l.pi_price:0;t.piQty+=q;t.pi+=q*p}});
+  t.po=r2(t.po);t.pi=r2(t.pi);return t;
+}
+/* per-line comparison of PO vs PI */
+function lineFlags(l,o){
+  var f=[];if(o.__hasPI===undefined)o.__hasPI=hasPI(o,orderLines(o.id));if(!o.__hasPI)return f;
+  var onPO=l.qty!=null&&+l.qty>0,onPI=l.pi_qty!=null||l.pi_price!=null||l.pi_sku;
+  if(onPO&&!onPI){f.push({k:"missing",t:"Not on PI",lvl:"bad"});return f}
+  if(!onPO&&onPI){f.push({k:"extra",t:"Only on PI",lvl:"bad"});return f}
+  if(l.pi_sku&&normSku(l.pi_sku)!==normSku(l.sku))f.push({k:"sku",t:"Part number",lvl:"bad"});
+  if(l.pi_qty!=null&&+l.pi_qty!==+l.qty)f.push({k:"qty",t:"Qty",lvl:"bad"});
+  var pp=+l.unit_price||0,ip=l.pi_price!=null?+l.pi_price:null;
+  if(ip!=null&&Math.abs(ip-pp)>0.0049){if(!pp)f.push({k:"priced",t:"Priced on PI",lvl:"info"});else f.push({k:"price",t:"Price",lvl:"bad"})}
+  return f;
+}
+function digitsKey(n){return String(r2(n).toFixed(2)).replace(/\D/g,"").split("").sort().join("")}
+/* order-level PI check: plain-language issues */
+function piCheck(o){
+  var L=orderLines(o.id),out=[];o.__hasPI=hasPI(o,L);if(!o.__hasPI)return out;
+  var cur=o.currency||"USD",t=totals(o);
+  L.forEach(function(l){var fl=lineFlags(l,o);
+    fl.forEach(function(f){var who="Line "+(l.line_no||"?")+" "+(l.sku||l.pi_sku||"");
+      if(f.k==="missing")out.push({lvl:"bad",t:who+": on the PO but not on the PI ("+qty(l.qty)+" pcs)."});
+      if(f.k==="extra")out.push({lvl:"bad",t:"Line "+(l.line_no||"?")+" "+(l.pi_sku||"")+": on the PI but not on the PO ("+qty(l.pi_qty)+" pcs)."});
+      if(f.k==="sku")out.push({lvl:"bad",t:who+": PI part number is \""+l.pi_sku+"\"."});
+      if(f.k==="qty")out.push({lvl:"bad",t:who+": PI qty "+qty(l.pi_qty)+", PO qty "+qty(l.qty)+"."});
+      if(f.k==="price"){var d=r2(((+l.pi_qty||+l.qty||0))*(l.pi_price-l.unit_price));out.push({lvl:"bad",t:who+": PI price "+money(l.pi_price,cur)+", PO "+money(l.unit_price,cur)+" ("+(d>0?"+":"")+money(d,cur)+" on this line)."})}
+    });
+  });
+  var priced=L.filter(function(l){return lineFlags(l,o).some(function(f){return f.k==="priced"})});
+  if(priced.length){var sumP=r2(priced.reduce(function(s,l){return s+(+l.pi_qty||+l.qty||0)*(+l.pi_price||0)},0));
+    out.push({lvl:"info",t:plural(priced.length,"line")+" had no price on the PO; the PI prices them at "+money(sumP,cur)+" in total. Check these prices."})}
+  // sibling typo check: same item in another colour with digits swapped
+  L.forEach(function(l){if(l.pi_price==null)return;var base=normSku(l.sku).replace(/(BLACK|B)$/,"");if(base===normSku(l.sku))return;
+    var sib=L.find(function(x){return x!==l&&normSku(x.sku)===base&&x.pi_price!=null});
+    if(sib&&r2(sib.pi_price)!==r2(l.pi_price)&&digitsKey(sib.pi_price)===digitsKey(l.pi_price))
+      out.push({lvl:"warn",t:"Line "+l.line_no+" "+l.sku+": PI price "+money(l.pi_price,cur)+" looks like a typo of "+money(sib.pi_price,cur)+" (line "+sib.line_no+", same item in another colour)."})});
+  if(o.pi_total!=null&&o.pi_total!==""){
+    var diff=r2(t.pi-o.pi_total);
+    if(Math.abs(diff)>0.009){
+      var hint="";var amounts=L.map(function(l){return {n:l.line_no,v:r2((l.pi_qty!=null?+l.pi_qty:+l.qty||0)*(+l.pi_price||0))}});
+      for(var i=0;i<amounts.length&&!hint;i++){var s=0;for(var j=i;j<Math.min(i+4,amounts.length);j++){s=r2(s+amounts[j].v);if(Math.abs(s-Math.abs(diff))<0.01){hint=i===j?" That equals line "+amounts[i].n+".":" That equals lines "+amounts[i].n+"–"+amounts[j].n+".";break}}}
+      out.unshift({lvl:"bad",t:"PI lines add up to "+money(t.pi,cur)+" but the PI states a total of "+money(o.pi_total,cur)+" (difference "+money(Math.abs(diff),cur)+")."+hint});
+    }
+  }
+  var base=o.pi_total!=null&&o.pi_total!==""?+o.pi_total:t.pi,pct=+o.deposit_pct||0;
+  if(pct){var exp=r2(base*pct/100);
+    if(o.pi_deposit==null||o.pi_deposit==="")out.push({lvl:"warn",t:"The PI shows no deposit amount. At "+pct+"% it would be "+money(exp,cur)+"."});
+    else if(Math.abs(exp-o.pi_deposit)>0.05)out.push({lvl:"warn",t:"PI deposit "+money(o.pi_deposit,cur)+" isn't "+pct+"% of "+money(base,cur)+" ("+money(exp,cur)+")."});}
+  if(!o.pi_number)out.push({lvl:"info",t:"No PI number recorded."});
+  return out;
+}
+function issueCount(o){return piCheck(o).filter(function(i){return i.lvl!=="info"}).length}
+function missingSpecs(o){var seen={},n=0;orderLines(o.id).forEach(function(l){var k=normSku(l.sku);if(!k||seen[k])return;seen[k]=1;if(!lineSpec(l))n++});return n}
+
+/* ---------- navigation ---------- */
+var NAV=[
+  {id:"orders",label:"Orders",icon:'<path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16"/>'},
+  {id:"items",label:"Item library",icon:'<path d="M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5zM13 14h6v6h-6z"/>'}
+];
+function renderNav(){
+  var cur=ui.view==="order"?"orders":ui.view;
+  $("#navList").innerHTML=NAV.map(function(n){return '<li><a href="#'+n.id+'"'+(cur===n.id?' aria-current="page"':'')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+n.icon+'</svg>'+n.label+'</a></li>'}).join("");
+}
+function route(){
+  var h=location.hash.replace("#","");
+  if(/^order-[0-9a-f\-]{36}$/.test(h)){ui.view="order";ui.orderId=h.slice(6)}
+  else{ui.view=h==="items"?"items":"orders";ui.orderId=null}
+  render();window.scrollTo(0,0);
+}
+function go(h){if(location.hash==="#"+h)route();else location.hash=h}
+window.addEventListener("hashchange",route);
+
+function render(){
+  renderNav();
+  var v=$("#view");
+  document.body.classList.toggle("locked",!PIN||!S.loaded);
+  if(!PIN){v.innerHTML=viewLock();bindLock();return}
+  if(!S.loaded){v.innerHTML='<p class="muted">Loading…</p>';return}
+  if(ui.view==="order"){var o=S.orders.find(function(x){return x.id===ui.orderId});if(!o){v.innerHTML='<p>Order not found. <a href="#orders">Back to orders</a></p>';return}v.innerHTML=viewOrder(o);bindOrder(o);return}
+  if(ui.view==="items"){v.innerHTML=viewItems();bindItems();return}
+  v.innerHTML=viewOrders();bindOrders();
+}
+
+/* ---------- lock ---------- */
+var lockMsg="";
+function lockOut(kind){PIN="";try{localStorage.removeItem("elight-sc-pin")}catch(e){}S.loaded=false;lockMsg=kind==="locked"?"Too many wrong PINs. Wait 10 minutes and try again.":"Wrong PIN.";render()}
+function viewLock(){
+  return '<div class="lock"><h1>Elight Supply &amp; QC</h1><p class="lede">Enter the team PIN.</p><form id="pinForm" class="panel"><label class="field">PIN<input type="password" name="pin" required autocomplete="current-password" inputmode="text"></label><button class="btn" type="submit" style="margin-top:12px;width:100%">Open</button><p class="small" style="color:var(--danger);margin:10px 0 0">'+esc(lockMsg)+'</p></form></div>';
+}
+function bindLock(){
+  var f=$("#pinForm");var inp=f.querySelector("[name=pin]");inp.focus();
+  f.addEventListener("submit",function(ev){ev.preventDefault();PIN=inp.value.trim();lockMsg="";
+    var btn=f.querySelector("button");btn.disabled=true;
+    reload().then(function(){try{localStorage.setItem("elight-sc-pin",PIN)}catch(e){}}).catch(function(){btn.disabled=false});
+  });
+}
+
+/* ---------- orders list ---------- */
+function viewOrders(){
+  var h='<div class="head"><div><h1>Orders</h1><p class="lede">Every PO with its PI, files and spec sheets.</p></div><div class="toolbar" style="margin:0"><button class="btn ghost" type="button" data-act="import-po">Import Excel PO</button><button class="btn" type="button" data-act="new-order">New order</button></div></div>';
+  if(!S.orders.length){
+    return h+'<div class="panel empty"><div>No orders yet.</div><p class="small">Load the four 2027 orders you sent (USA, CA and EU first orders with their PIs, plus the Pool Pillow Excel PO), or start a new one.</p><button class="btn" type="button" data-act="seed">Load the 2027 orders</button></div>';
+  }
+  var open=S.orders.filter(function(o){return o.status!=="delivered"});
+  var noPI=open.filter(function(o){return statusIdx(o.status)>=1&&!hasPI(o,orderLines(o.id))}).length;
+  var withIssues=open.filter(function(o){return issueCount(o)>0}).length;
+  var specGaps=open.reduce(function(s,o){return s+missingSpecs(o)},0);
+  h+='<div class="cards"><div class="card"><div class="k">Open orders</div><div class="v">'+open.length+'</div></div>'+
+     '<div class="card"><div class="k">Waiting for PI</div><div class="v">'+noPI+'</div><div class="s">PO sent, no PI yet</div></div>'+
+     '<div class="card"><div class="k">PI issues to check</div><div class="v">'+withIssues+'</div><div class="s">'+plural(withIssues,"order")+'</div></div>'+
+     '<div class="card"><div class="k">Missing spec sheets</div><div class="v">'+specGaps+'</div><div class="s">across open orders</div></div></div>';
+  h+='<div class="toolbar"><label class="field">Brand<select id="fBrand"><option value="">All brands</option>'+BRANDS.map(function(b){return '<option'+(ui.brand===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label>'+
+     '<label class="field">Status<select id="fStatus"><option value="open"'+(ui.status==="open"?' selected':'')+'>Open orders</option><option value=""'+(ui.status===""?' selected':'')+'>All</option>'+STATUSES.map(function(s){return '<option value="'+s.id+'"'+(ui.status===s.id?' selected':'')+'>'+s.label+'</option>'}).join("")+'</select></label></div>';
+  var list=S.orders.filter(function(o){return (!ui.brand||o.brand===ui.brand)&&(ui.status===""||(ui.status==="open"?o.status!=="delivered":o.status===ui.status))})
+    .sort(function(a,b){return String(b.po_date||"").localeCompare(String(a.po_date||""))||String(a.po_number||"").localeCompare(String(b.po_number||""))});
+  if(!list.length)return h+'<div class="panel empty">No orders match.</div>';
+  h+='<div class="tablewrap"><table><thead><tr><th>Order</th><th>Brand</th><th>Markets</th><th>Supplier</th><th>PO date</th><th>Due</th><th class="num">Qty</th><th class="num">PO total</th><th class="num">PI total</th><th>Status</th><th>Checks</th></tr></thead><tbody>'+
+    list.map(function(o){var t=totals(o),ic=issueCount(o),ms=missingSpecs(o);var shownPI=o.pi_total!=null&&o.pi_total!==""?+o.pi_total:(t.hasPI?t.pi:null);
+      return '<tr class="click" data-open="'+o.id+'"><td><strong>'+esc(o.po_number||"(no PO no.)")+'</strong><div class="small muted">'+esc(o.title||"")+'</div></td><td>'+esc(o.brand||"")+'</td><td>'+esc(o.markets||"")+'</td><td class="small">'+esc(o.supplier||"–")+'</td>'+
+        '<td style="white-space:nowrap">'+dateLabel(o.po_date)+'</td><td style="white-space:nowrap">'+dateLabel(o.due_date)+'</td><td class="num">'+qty(t.qty)+'</td><td class="num">'+money(t.po,o.currency)+'</td><td class="num">'+(shownPI!=null?money(shownPI,o.currency):'<span class="muted">–</span>')+'</td>'+
+        '<td><span class="tag info">'+esc(statusLabel(o.status))+'</span></td><td>'+(ic?'<span class="tag bad">'+plural(ic,"PI issue")+'</span> ':(t.hasPI?(piCheck(o).length?'<span class="tag info">PI: notes to review</span> ':'<span class="tag ok">PI matches</span> '):''))+(ms?'<span class="tag warn">'+ms+' specs missing</span>':'')+'</td></tr>'}).join("")+
+    '</tbody></table></div>';
+  return h;
+}
+function bindOrders(){
+  var b=$("#fBrand");if(b)b.addEventListener("change",function(){ui.brand=b.value;render()});
+  var s=$("#fStatus");if(s)s.addEventListener("change",function(){ui.status=s.value;render()});
+}
+
+/* ---------- order page ---------- */
+function viewOrder(o){
+  var L=orderLines(o.id),t=totals(o),cur=o.currency||"USD",issues=piCheck(o),split=splitKeys(L),si=statusIdx(o.status);
+  var next=STATUSES[si+1];
+  var h='<div class="crumb"><a href="#orders">Orders</a></div><div class="head"><div><h1>'+esc(o.po_number||"Order")+' <span class="muted" style="font-weight:600">'+esc(o.title||"")+'</span></h1></div>'+
+    '<div class="toolbar" style="margin:0"><button class="btn ghost" type="button" data-act="edit-order">Edit details</button><button class="btn ghost" type="button" data-act="po-pdf">Create PO PDF</button><button class="btn" type="button" data-act="package">Download complete order</button></div></div>';
+  h+='<div class="steps">'+STATUSES.map(function(s,i){return '<span class="step'+(i<si?' done':i===si?' now':'')+'">'+esc(s.label)+'</span>'}).join("")+'</div>';
+  if(next)h+='<div class="toolbar"><button class="btn small" type="button" data-act="advance">Mark as '+esc(next.label)+'</button><button class="iconbtn" type="button" data-act="set-status">Change status</button></div>';
+  h+='<div class="panel"><div class="meta">'+
+    meta("Brand",o.brand)+meta("Markets",o.markets)+meta("Supplier",o.supplier)+meta("PO date",dateLabel(o.po_date))+meta("Due / ship date",dateLabel(o.due_date))+meta("Payment",(o.deposit_pct!=null?o.deposit_pct+"% deposit":"")+(o.pi_terms?"":""))+
+    meta("PI number",o.pi_number)+meta("PI date",dateLabel(o.pi_date))+'</div>'+(o.pi_terms?'<p class="small muted" style="margin:12px 0 0">'+esc(o.pi_terms)+'</p>':'')+'</div>';
+  var piTotal=o.pi_total!=null&&o.pi_total!==""?+o.pi_total:(t.hasPI?t.pi:null);
+  var dep=o.pi_deposit!=null&&o.pi_deposit!==""?+o.pi_deposit:(piTotal!=null&&o.deposit_pct?r2(piTotal*o.deposit_pct/100):null);
+  h+='<div class="cards"><div class="card"><div class="k">PO total</div><div class="v">'+money(t.po,cur)+'</div><div class="s">'+plural(t.lines,"line")+', '+qty(t.qty)+' pcs</div></div>'+
+    '<div class="card"><div class="k">PI total</div><div class="v">'+(piTotal!=null?money(piTotal,cur):'–')+'</div><div class="s">'+(t.hasPI?'Lines add up to '+money(t.pi,cur):'No PI yet')+'</div></div>'+
+    '<div class="card"><div class="k">Deposit</div><div class="v">'+(dep!=null?money(dep,cur):'–')+'</div><div class="s">'+(o.pi_deposit!=null&&o.pi_deposit!==""?"As stated on PI":(dep!=null?"Calculated at "+o.deposit_pct+"%":""))+'</div></div>'+
+    '<div class="card"><div class="k">Balance</div><div class="v">'+(dep!=null&&piTotal!=null?money(r2(piTotal-dep),cur):'–')+'</div></div></div>';
+  // PI check
+  h+='<section class="panel"><div class="head"><h2>PI check</h2><div class="toolbar" style="margin:0"><button class="btn small ghost" type="button" data-act="pi-header">PI details</button><button class="btn small ghost" type="button" data-act="import-pi">Import PI from Excel</button><button class="btn small ghost" type="button" data-act="copy-pi">PI matches PO</button></div></div>';
+  if(!t.hasPI)h+='<p class="muted small" style="margin:0">No PI yet. When it arrives: upload the PDF under Files, then import its lines from Excel, or click "PI matches PO" and correct only the lines that differ.</p>';
+  else if(!issues.length)h+='<p style="margin:0"><span class="tag ok">PI matches the PO</span> Quantities, prices, part numbers, total and deposit all check out.</p>';
+  else h+='<ul class="issues">'+issues.map(function(i){return '<li><span class="tag '+(i.lvl==="bad"?"bad":i.lvl==="warn"?"warn":"info")+'">'+(i.lvl==="bad"?"Check":i.lvl==="warn"?"Review":"Note")+'</span><span>'+esc(i.t)+'</span></li>'}).join("")+'</ul>';
+  h+='</section>';
+  // lines
+  var nFlag=L.filter(function(l){return lineFlags(l,o).length}).length;
+  h+='<section style="margin-bottom:20px"><div class="head"><h2>Items <span class="muted small" style="font-weight:500">'+plural(L.length,"line")+'</span></h2><div class="toolbar" style="margin:0">'+(t.hasPI&&nFlag?'<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="onlyIssues"'+(ui.onlyIssues?' checked':'')+'> Only lines that differ ('+nFlag+')</label>':'')+'<button class="btn small ghost" type="button" data-act="import-lines">Import PO lines from Excel</button><button class="btn small" type="button" data-act="add-line">Add line</button></div></div>';
+  var shown=ui.onlyIssues?L.filter(function(l){return lineFlags(l,o).length}):L;
+  if(!L.length)h+='<div class="panel empty">No items yet. Import them from an Excel PO or add them one by one.</div>';
+  else{
+    h+='<div class="tablewrap"><table><thead><tr><th>#</th><th>SKU</th><th>Description</th>'+split.map(function(k){return '<th class="num">'+esc(k)+'</th>'}).join("")+'<th class="num">Qty</th><th class="num">Unit price</th><th class="num">Total</th>'+(t.hasPI?'<th class="num">PI qty</th><th class="num">PI price</th><th>PI check</th>':'')+'<th>Spec</th><th>Note</th></tr></thead><tbody>'+
+      shown.map(function(l){var fl=lineFlags(l,o),bad=fl.some(function(f){return f.lvl==="bad"});var sp=lineSpec(l);
+        return '<tr class="click'+(fl.length?' flag'+(bad?' bad':''):'')+'" data-line="'+l.id+'"><td class="muted">'+esc(l.line_no||"")+'</td><td class="mono" style="white-space:nowrap">'+esc(l.sku||"")+(l.pi_sku&&normSku(l.pi_sku)!==normSku(l.sku)?'<div class="small" style="color:var(--danger)">PI: '+esc(l.pi_sku)+'</div>':'')+'</td><td>'+esc(l.description||"")+(l.required_delivery&&l.required_delivery!==o.due_date?'<div class="small muted">'+esc(/^\d{4}-\d\d-\d\d$/.test(l.required_delivery)?dateLabel(l.required_delivery):l.required_delivery)+'</div>':'')+'</td>'+
+          split.map(function(k){return '<td class="num">'+qty(l.qty_split&&l.qty_split[k]?l.qty_split[k]:null)+'</td>'}).join("")+
+          '<td class="num">'+qty(l.qty)+'</td><td class="num">'+money(l.unit_price,cur)+'</td><td class="num">'+money(r2((+l.qty||0)*(+l.unit_price||0)),cur)+'</td>'+
+          (t.hasPI?'<td class="num">'+qty(l.pi_qty)+'</td><td class="num">'+(l.pi_price!=null?money(l.pi_price,cur):'–')+'</td><td>'+fl.map(function(f){return '<span class="tag '+(f.lvl==="bad"?"bad":"info")+'">'+esc(f.t)+'</span> '}).join("")+(fl.length?'':'<span class="tag ok">OK</span>')+'</td>':'')+
+          '<td>'+(sp?'<span class="tag '+(sp.frozen?"ok":"info")+'" title="'+(sp.frozen?"Version sent with this order":"Current version in the library")+'">v'+sp.spec.version+'</span>':'<span class="tag warn">Missing</span>')+'</td><td class="small">'+esc(l.note||"")+'</td></tr>'}).join("")+
+      '<tr class="sum"><td colspan="3">Total</td>'+split.map(function(k){return '<td class="num">'+qty(L.reduce(function(s,l){return s+(l.qty_split&&+l.qty_split[k]||0)},0))+'</td>'}).join("")+'<td class="num">'+qty(t.qty)+'</td><td></td><td class="num">'+money(t.po,cur)+'</td>'+(t.hasPI?'<td class="num">'+qty(t.piQty)+'</td><td class="num">'+money(t.pi,cur)+'</td><td></td>':'')+'<td></td><td></td></tr></tbody></table></div><p class="small muted">Click a line to edit it or add a note. Spec tags: green = the version sent with this order, blue = current library version.</p>';
+  }
+  h+='</section>';
+  // files + specs
+  h+='<div class="grid2"><section class="panel"><h2>Files</h2>'+FILE_KINDS.map(function(k){var fs=orderFiles(o.id,k.id);
+      return '<h3 class="small" style="margin:12px 0 4px;color:var(--muted)">'+k.label+'</h3>'+(fs.length?'<ul class="filelist">'+fs.map(fileRow).join("")+'</ul>':'<p class="small muted" style="margin:0">None yet</p>')}).join("")+
+    '<div class="drop" id="dropZone" style="margin-top:14px"><div>Drop files here or <label class="linkbtn" style="display:inline"><input type="file" id="fileInput" multiple hidden>browse</label></div><div style="margin-top:8px"><label class="small">Save as <select id="fileKind">'+FILE_KINDS.map(function(k){return '<option value="'+k.id+'">'+k.label+'</option>'}).join("")+'</select></label></div></div></section>';
+  var seen={},specRows=[];L.forEach(function(l){var k=normSku(l.sku);if(!k||seen[k])return;seen[k]=1;specRows.push(l)});
+  var miss=specRows.filter(function(l){return !lineSpec(l)});
+  h+='<section class="panel"><h2>Spec sheets <span class="muted small" style="font-weight:500">'+(specRows.length-miss.length)+' of '+specRows.length+' items</span></h2>'+
+    (miss.length?'<p class="small" style="margin:0 0 10px"><span class="tag warn">'+miss.length+' missing</span> Upload them in the <a href="#items">Item library</a> and they appear here automatically.</p>':'<p class="small" style="margin:0 0 10px"><span class="tag ok">All items have a spec sheet</span></p>')+
+    '<ul class="filelist" style="max-height:340px;overflow:auto">'+specRows.map(function(l){var sp=lineSpec(l);return '<li><span class="mono" style="width:190px;flex:none">'+esc(l.sku)+'</span><span class="n">'+(sp?esc(sp.spec.file_name):'<span class="muted">Missing</span>')+'</span>'+(sp?'<span class="tag '+(sp.frozen?"ok":"info")+'">v'+sp.spec.version+'</span><button class="iconbtn" type="button" data-open-file="'+esc(sp.spec.file_path)+'">Open</button>':'')+'</li>'}).join("")+'</ul>'+
+    (statusIdx(o.status)<1?'<p class="small muted" style="margin:10px 0 0">Spec versions lock in when the order is marked "PO sent", so later library updates don\'t change what this order was made to.</p>':'<p class="small" style="margin:10px 0 0"><button class="linkbtn" type="button" data-act="refreeze">Update this order to the current spec versions</button></p>')+'</section></div>';
+  // notes + history
+  var log=(o.status_log||[]).slice().reverse();
+  h+='<div class="grid2"><section class="panel"><div class="head"><h2>Order notes</h2><button class="iconbtn" type="button" data-act="edit-notes">Edit</button></div><div class="notesbox">'+(o.notes?esc(o.notes):'<span class="muted">Special instructions for this order go here. Item-level notes are on each line.</span>')+'</div></section>'+
+    '<section class="panel"><h2>History</h2>'+(log.length?'<ul class="filelist">'+log.map(function(e){return '<li><span class="n">'+esc(statusLabel(e.status))+(e.note?' <span class="muted">'+esc(e.note)+'</span>':'')+'</span><span class="small muted">'+dateLabel(e.at)+'</span></li>'}).join("")+'</ul>':'<p class="small muted" style="margin:0">Status changes are logged here.</p>')+'</section></div>';
+  h+='<p><button class="iconbtn del" type="button" data-act="delete-order">Delete this order</button></p>';
+  return h;
+}
+function meta(k,v){return '<div><div class="k">'+esc(k)+'</div><div>'+(v?esc(v):'<span class="muted">–</span>')+'</div></div>'}
+function fileRow(f){return '<li><span class="n" title="'+esc(f.file_name)+'">'+esc(f.file_name)+'</span><span class="small muted">'+fmtSize(f.file_size)+'</span><button class="iconbtn" type="button" data-open-file="'+esc(f.file_path)+'">Open</button><button class="iconbtn del" type="button" data-del-file="'+f.id+'">Delete</button></li>'}
+function bindOrder(o){
+  var oi=$("#onlyIssues");if(oi)oi.addEventListener("change",function(){ui.onlyIssues=oi.checked;render()});
+  var dz=$("#dropZone"),fi=$("#fileInput");
+  function take(files){uploadOrderFiles(o,Array.prototype.slice.call(files),$("#fileKind").value)}
+  if(fi)fi.addEventListener("change",function(){take(fi.files)});
+  if(dz){["dragenter","dragover"].forEach(function(e){dz.addEventListener(e,function(ev){ev.preventDefault();dz.classList.add("over")})});
+    ["dragleave","drop"].forEach(function(e){dz.addEventListener(e,function(ev){ev.preventDefault();dz.classList.remove("over")})});
+    dz.addEventListener("drop",function(ev){if(ev.dataTransfer&&ev.dataTransfer.files.length)take(ev.dataTransfer.files)});}
+}
+
+/* ---------- item library ---------- */
+function viewItems(){
+  var q=ui.itemQuery.trim().toLowerCase();
+  var h='<div class="head"><div><h1>Item library</h1><p class="lede">Every SKU with its spec sheet. Orders pull the right sheet from here by SKU.</p></div><div class="toolbar" style="margin:0"><label class="btn ghost" style="cursor:pointer">Bulk upload spec sheets<input type="file" id="bulkSpecs" multiple hidden></label><button class="btn" type="button" data-act="add-item">Add item</button></div></div>';
+  h+='<p class="small muted" style="margin-top:-10px">Bulk upload matches files to items by SKU in the file name, e.g. <span class="mono">YPC-SR-24-MB spec.pdf</span>. Uploading a sheet for an item that already has one saves it as a new version and keeps the old ones.</p>';
+  var withSpec=S.items.filter(function(i){return currentSpec(i)}).length;
+  h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="itemQ" value="'+esc(ui.itemQuery)+'" placeholder="SKU, description, family"></label><label class="field">Brand<select id="fBrand2"><option value="">All brands</option>'+BRANDS.map(function(b){return '<option'+(ui.brand===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label><span class="small muted" style="padding-bottom:8px">'+withSpec+' of '+S.items.length+' items have a spec sheet</span></div>';
+  var list=S.items.filter(function(i){return (!ui.brand||i.brand===ui.brand)&&(!q||[i.sku,i.description,i.family,i.asin,i.fnsku].join(" ").toLowerCase().indexOf(q)>=0)}).sort(function(a,b){return String(a.sku).localeCompare(String(b.sku))});
+  if(!S.items.length)return h+'<div class="panel empty">The library fills up automatically from the orders you add. You can also add items by hand.</div>';
+  if(!list.length)return h+'<div class="panel empty">No items match.</div>';
+  h+='<div class="tablewrap"><table><thead><tr><th>SKU</th><th>Brand</th><th>Description</th><th>Family</th><th>ASIN / FNSKU</th><th class="num">Last price</th><th>Spec sheet</th><th></th></tr></thead><tbody>'+
+    list.map(function(i){var sp=currentSpec(i),n=specsFor(i.id).length;
+      return '<tr><td class="mono" style="white-space:nowrap">'+esc(i.sku)+'</td><td>'+esc(i.brand||"")+'</td><td>'+esc(i.description||"")+'</td><td class="small">'+esc(i.family||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?'<br>'+esc(i.fnsku):'')+'</td><td class="num">'+(i.unit_price?money(i.unit_price):'–')+'</td>'+
+        '<td>'+(sp?'<button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'" title="'+esc(sp.file_name)+'">v'+sp.version+' Open</button>'+(n>1?'<button class="iconbtn" type="button" data-versions="'+i.id+'">'+n+' versions</button>':''):'<span class="tag warn">Missing</span>')+'</td>'+
+        '<td class="actions"><label class="iconbtn" style="cursor:pointer">Upload<input type="file" hidden data-spec-for="'+i.id+'"></label><button class="iconbtn" type="button" data-edit-item="'+i.id+'">Edit</button></td></tr>'}).join("")+'</tbody></table></div>';
+  return h;
+}
+function bindItems(){
+  var q=$("#itemQ");if(q)q.addEventListener("input",function(){ui.itemQuery=q.value;clearTimeout(q._t);q._t=setTimeout(function(){render();var n=$("#itemQ");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)});
+  var b=$("#fBrand2");if(b)b.addEventListener("change",function(){ui.brand=b.value;render()});
+  $$("[data-spec-for]").forEach(function(inp){inp.addEventListener("change",function(){var it=S.items.find(function(x){return x.id===inp.dataset.specFor});if(it&&inp.files[0])uploadSpec(it,inp.files[0]).then(function(){toast("Spec sheet saved for "+it.sku)})})});
+  var bs=$("#bulkSpecs");if(bs)bs.addEventListener("change",function(){bulkSpecs(Array.prototype.slice.call(bs.files))});
+}
+
+/* ---------- dialogs ---------- */
+function openDialog(title,body,submit,danger,onOpen){
+  return new Promise(function(resolve){
+    var dlg=$("#dlg");
+    dlg.innerHTML='<form method="dialog"><h2>'+esc(title)+'</h2>'+body+'<div class="dlg-actions"><button class="btn ghost" type="button" data-close>Cancel</button>'+(submit?'<button class="btn'+(danger?' danger':'')+'" type="submit">'+esc(submit)+'</button>':'')+'</div></form>';
+    var form=dlg.querySelector("form"),done=false;
+    function fin(v){if(done)return;done=true;dlg.close();resolve(v)}
+    dlg.querySelector("[data-close]").addEventListener("click",function(){fin(null)});
+    form.addEventListener("submit",function(ev){ev.preventDefault();if(!form.reportValidity())return;fin(new FormData(form))});
+    dlg.addEventListener("cancel",function(){fin(null)},{once:true});
+    dlg.showModal();
+    var first=form.querySelector("input:not([type=hidden]):not([type=checkbox]),select,textarea");if(first)first.focus();
+    if(onOpen)onOpen(form);
+  });
+}
+function fv(fd,k){var v=fd.get(k);return v==null?"":String(v).trim()}
+function inputF(label,name,val,type,extra){return '<label class="field">'+esc(label)+'<input name="'+name+'" type="'+(type||"text")+'" value="'+esc(val==null?"":val)+'" '+(extra||"")+'></label>'}
+function row(){return '<div class="toolbar" style="margin:0">'+Array.prototype.slice.call(arguments).join("")+'</div>'}
+
+/* ---------- orders ---------- */
+function orderForm(o){
+  return row(inputF("PO number","po_number",o.po_number).replace('class="field"','class="field grow"'),'<label class="field">Brand<select name="brand">'+BRANDS.map(function(b){return '<option'+(o.brand===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label>')+
+    inputF("Title","title",o.title,"text",'placeholder="e.g. First order 2027 - USA"')+
+    inputF("Supplier","supplier",o.supplier,"text",'list="supList"')+'<datalist id="supList">'+uniq(S.orders.map(function(x){return x.supplier})).map(function(s){return '<option value="'+esc(s)+'">'}).join("")+'</datalist>'+
+    '<label class="field">Supplier address (printed on the PO)<textarea name="supplier_address" style="min-height:60px">'+esc(o.supplier_address||"")+'</textarea></label>'+
+    row(inputF("Markets","markets",o.markets,"text",'placeholder="USA, CA"'),inputF("PO date","po_date",o.po_date,"date"),inputF("Due / ship date","due_date",o.due_date,"date"))+
+    row(inputF("Currency","currency",o.currency||"USD","text",'style="width:90px"'),inputF("Deposit %","deposit_pct",o.deposit_pct!=null?o.deposit_pct:(S.settings.default_deposit||20),"number",'step="0.01" min="0" max="100" style="width:100px"'));
+}
+function uniq(a){var s={};return a.filter(function(x){if(!x||s[x])return false;s[x]=1;return true})}
+function readOrderForm(fd,o){
+  ["po_number","title","supplier","supplier_address","markets","currency","brand"].forEach(function(k){o[k]=fv(fd,k)||null});
+  o.po_date=fv(fd,"po_date")||null;o.due_date=fv(fd,"due_date")||null;o.deposit_pct=num(fv(fd,"deposit_pct"));o.updated_at=new Date().toISOString();return o;
+}
+function newOrder(preset){
+  var o=blank("sc_orders",Object.assign({brand:"Yankee",currency:"USD",status:"draft",po_date:todayISO(),deposit_pct:S.settings.default_deposit||20,status_log:[{status:"draft",at:new Date().toISOString()}]},preset||{}));
+  return openDialog("New order",orderForm(o),"Create order").then(function(fd){if(!fd)return null;readOrderForm(fd,o);return api.put("sc_orders",o).then(function(){return o})});
+}
+function editOrder(o){
+  openDialog("Edit order details",orderForm(o),"Save").then(function(fd){if(!fd)return;var c=readOrderForm(fd,Object.assign({},o));api.put("sc_orders",c).then(reload).then(function(){toast("Saved")})});
+}
+function setStatus(o,st,note){
+  var c=Object.assign({},o);c.status=st;c.updated_at=new Date().toISOString();
+  c.status_log=(o.status_log||[]).concat([{status:st,at:new Date().toISOString(),note:note||null}]);
+  var ops=[api.put("sc_orders",c)];
+  // lock spec versions once the PO goes to the factory
+  if(statusIdx(st)>=1){var fr=orderLines(o.id).filter(function(l){return !l.spec_id}).map(function(l){var sp=lineSpec(l);return sp?Object.assign({},l,{spec_id:sp.spec.id}):null}).filter(Boolean);if(fr.length)ops.push(api.put("sc_lines",fr))}
+  return Promise.all(ops).then(reload).then(function(){toast("Status: "+statusLabel(st))});
+}
+function chooseStatus(o){
+  openDialog("Change status",'<label class="field">Status<select name="st">'+STATUSES.map(function(s){return '<option value="'+s.id+'"'+(s.id===o.status?' selected':'')+'>'+s.label+'</option>'}).join("")+'</select></label>'+inputF("Note (optional)","note",""),"Save").then(function(fd){if(fd)setStatus(o,fv(fd,"st"),fv(fd,"note"))});
+}
+function editNotes(o){
+  openDialog("Order notes",'<label class="field">Special instructions for this order<textarea name="notes" style="min-height:200px">'+esc(o.notes||"")+'</textarea></label>',"Save").then(function(fd){if(!fd)return;api.put("sc_orders",Object.assign({},o,{notes:fv(fd,"notes")||null,updated_at:new Date().toISOString()})).then(reload).then(function(){toast("Notes saved")})});
+}
+function deleteOrder(o){
+  openDialog("Delete "+orderName(o)+"?",'<p class="muted" style="margin:0">This removes the order, its lines and its uploaded PO/PI files. Spec sheets stay in the library.</p>',"Delete order",true).then(async function(ok){
+    if(!ok)return;var paths=orderFiles(o.id).map(function(f){return f.file_path});
+    await api.del("sc_orders",o.id);await store.remove(paths).catch(function(){});await reload();go("orders");toast("Order deleted");
+  });
+}
+
+/* ---------- lines ---------- */
+function lineForm(l,o){
+  var split=splitKeys(orderLines(o.id)).concat(markets(o)).filter(function(v,i,a){return a.indexOf(v)===i});
+  return row(inputF("Line #","line_no",l.line_no,"number",'style="width:80px"'),inputF("SKU","sku",l.sku,"text",'required list="skuList"').replace('class="field"','class="field grow"'))+'<datalist id="skuList">'+S.items.map(function(i){return '<option value="'+esc(i.sku)+'">'}).join("")+'</datalist>'+
+    inputF("Description","description",l.description)+
+    (split.length>1?row.apply(null,split.map(function(k){return inputF(k+" qty","split_"+k,l.qty_split&&l.qty_split[k]!=null?l.qty_split[k]:"","number",'step="any" style="width:110px"')})):"")+
+    row(inputF("Qty"+(split.length>1?" (total, or leave empty to add up markets)":""),"qty",l.qty,"number",'step="any"'),inputF("Unit price","unit_price",l.unit_price,"number",'step="0.0001"'),inputF("Required delivery","required_delivery",l.required_delivery))+
+    row(inputF("PI part number","pi_sku",l.pi_sku),inputF("PI qty","pi_qty",l.pi_qty,"number",'step="any"'),inputF("PI price","pi_price",l.pi_price,"number",'step="0.0001"'))+
+    '<label class="field">Note for this item (goes into the order summary)<textarea name="note" style="min-height:60px">'+esc(l.note||"")+'</textarea></label>';
+}
+function readLineForm(fd,l,o){
+  l.line_no=num(fv(fd,"line_no"));l.sku=fv(fd,"sku");l.description=fv(fd,"description")||null;l.unit_price=num(fv(fd,"unit_price"));
+  l.required_delivery=fv(fd,"required_delivery")||null;l.pi_sku=fv(fd,"pi_sku")||null;l.pi_qty=num(fv(fd,"pi_qty"));l.pi_price=num(fv(fd,"pi_price"));l.note=fv(fd,"note")||null;
+  var sp={},any=false,tot=0;Array.from(fd.keys()).forEach(function(k){if(k.indexOf("split_")===0){var v=num(fv(fd,k));if(v!=null){sp[k.slice(6)]=v;tot+=v;any=true}}});
+  l.qty_split=any?sp:null;l.qty=num(fv(fd,"qty"));if(l.qty==null&&any)l.qty=tot;
+  var it=itemBySku(l.sku);if(it){l.description=l.description||it.description;l.asin=l.asin||it.asin;l.fnsku=l.fnsku||it.fnsku;l.family=l.family||it.family;if(l.unit_price==null)l.unit_price=it.unit_price}
+  return l;
+}
+function editLine(o,id){
+  var l=Object.assign({},S.lines.find(function(x){return x.id===id}));
+  openDialog("Line "+(l.line_no||""),lineForm(l,o)+'<p style="margin:0"><button class="iconbtn del" type="button" id="delLine">Delete this line</button></p>',"Save",false,function(form){
+    form.querySelector("#delLine").addEventListener("click",function(){$("#dlg").close();api.del("sc_lines",id).then(reload).then(function(){toast("Line deleted")})});
+  }).then(function(fd){if(!fd)return;readLineForm(fd,l,o);ensureItems(o,[l]).then(function(){return api.put("sc_lines",l)}).then(reload).then(function(){toast("Line saved")})});
+}
+function addLine(o){
+  var L=orderLines(o.id);var l=blank("sc_lines",{order_id:o.id,line_no:(L.length?Math.max.apply(null,L.map(function(x){return +x.line_no||0})):0)+1,required_delivery:o.due_date});
+  openDialog("Add line",lineForm(l,o),"Add").then(function(fd){if(!fd)return;readLineForm(fd,l,o);ensureItems(o,[l]).then(function(){return api.put("sc_lines",l)}).then(reload).then(function(){toast("Line added")})});
+}
+/* every SKU on an order gets a library entry; existing entries only get blanks filled */
+function ensureItems(o,lines){
+  var add=[],upd=[],seen={};
+  lines.forEach(function(l){var k=normSku(l.sku);if(!k||seen[k])return;seen[k]=1;var it=itemBySku(l.sku);
+    if(!it)add.push(blank("sc_items",{brand:o.brand,sku:l.sku,asin:l.asin,fnsku:l.fnsku,description:l.description,family:l.family,unit_price:l.unit_price||null}));
+    else{var c=Object.assign({},it),ch=false;["asin","fnsku","description","family"].forEach(function(f){if(!c[f]&&l[f]){c[f]=l[f];ch=true}});if(l.unit_price&&+l.unit_price!==+c.unit_price){c.unit_price=l.unit_price;ch=true}if(ch){c.updated_at=new Date().toISOString();upd.push(c)}}});
+  return api.put("sc_items",add.concat(upd));
+}
+function piHeader(o){
+  openDialog("PI details",row(inputF("PI number","pi_number",o.pi_number),inputF("PI date","pi_date",o.pi_date,"date"))+
+    row(inputF("Total stated on PI","pi_total",o.pi_total,"number",'step="0.01"'),inputF("Deposit stated on PI","pi_deposit",o.pi_deposit,"number",'step="0.01"'),inputF("Deposit %","deposit_pct",o.deposit_pct,"number",'step="0.01" style="width:100px"'))+
+    '<label class="field">Payment terms and conditions on the PI<textarea name="pi_terms" style="min-height:70px">'+esc(o.pi_terms||"")+'</textarea></label><p class="small muted" style="margin:0">Leave the deposit empty if the PI doesn\'t state one; the check will show the expected amount.</p>',"Save").then(function(fd){
+    if(!fd)return;var c=Object.assign({},o,{pi_number:fv(fd,"pi_number")||null,pi_date:fv(fd,"pi_date")||null,pi_total:num(fv(fd,"pi_total")),pi_deposit:num(fv(fd,"pi_deposit")),deposit_pct:num(fv(fd,"deposit_pct")),pi_terms:fv(fd,"pi_terms")||null,updated_at:new Date().toISOString()});
+    var ops=[api.put("sc_orders",c)];if(statusIdx(o.status)<2&&(c.pi_number||c.pi_total))ops.push(Promise.resolve().then(function(){}));
+    Promise.all(ops).then(reload).then(function(){toast("PI details saved")});
+  });
+}
+function copyPI(o){
+  var L=orderLines(o.id);if(!L.length)return;
+  var has=L.some(function(l){return l.pi_qty!=null||l.pi_price!=null});
+  openDialog("PI matches PO?",'<p style="margin:0">Copy every PO line\'s quantity and price into the PI columns'+(has?', replacing what\'s there now':'')+'. Then correct only the lines where the PI differs.</p>',"Copy to PI").then(function(ok){
+    if(!ok)return;api.put("sc_lines",L.map(function(l){return Object.assign({},l,{pi_sku:l.sku,pi_qty:l.qty,pi_price:l.unit_price})})).then(reload).then(function(){toast("PO copied into the PI columns")});
+  });
+}
+
+/* ---------- Excel import ---------- */
+function parseExcel(buf){
+  var wb=XLSX.read(buf,{type:"array"}),ws=wb.Sheets[wb.SheetNames[0]];
+  var A=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:false});
+  var hi=A.findIndex(function(r){return r.some(function(c){return /^(sku|part\s*(number|no\.?)|item\s*(code|no\.?)|model)$/i.test(String(c||"").trim())})});
+  if(hi<0)throw new Error("Couldn't find a header row with a SKU or Part Number column.");
+  var H=A[hi].map(function(c){return String(c||"").trim().toLowerCase()});
+  function col(re){return H.findIndex(function(h){return re.test(h)})}
+  var c={sku:col(/^(sku|part\s*(number|no\.?)|item\s*(code|no\.?)|model)$/),desc:col(/description/),asin:col(/^asin$/),fnsku:col(/^fnsku$/),barcode:col(/barcode|upc|ean/),
+    family:col(/family|category/),price:col(/unit\s*price|^price/),qty:col(/^(total\s*qty|total\s*quantity|qty|quantity|qty\.?\s*\(pcs\))$/),
+    delivery:col(/delivery|due|ship/),note:col(/^(note|notes|remark|remarks|comment|comments)$/),line:col(/^(#|line|no\.?)$/)};
+  var splits=[];H.forEach(function(h,i){var m=h.match(/^(usa|us|canada|ca|eu|uk|de|europe)\s*qty/);if(m){var k=m[1].toUpperCase();k=k==="CANADA"?"CA":k==="US"?"USA":k==="EUROPE"?"EU":k;splits.push({k:k,i:i})}});
+  var meta={notes:[]};
+  A.slice(0,hi).forEach(function(r,ri){
+    var cells=r.map(function(x){return x==null?"":String(x).trim()});
+    if(ri===0&&cells.filter(Boolean).length===1){meta.title=cells.filter(Boolean)[0].replace(/^purchase order\s*[—–-]\s*/i,"");return}
+    for(var i=0;i<cells.length;i++){var lab=cells[i].toLowerCase().replace(/:$/,"");
+      var val="";for(var j=i+1;j<Math.min(cells.length,i+5);j++){var cv=cells[j];if(!cv)continue;if(/:$/.test(cv)||/^(•|\u2022|-)/.test(cv))break;val=cv;break}
+      if(/^po\s*(number|no\.?|#)$/.test(lab)&&val&&!/:$/.test(val))meta.poNumber=val;
+      else if(/^po\s*date$|^order\s*date$/.test(lab))meta.poDate=val;
+      else if(/^supplier$|^vendor$/.test(lab)&&val&&!/:$/.test(val))meta.supplier=val;
+      else if(/^currency$/.test(lab))meta.currency=val;
+      else if(/^(•|\u2022|-)/.test(cells[i])||/^required delivery/.test(lab))meta.notes.push(cells[i].replace(/:$/,":"));}
+  });
+  var rows=[],after=[],pastTotal=false;
+  A.slice(hi+1).forEach(function(r){
+    var sku=c.sku>=0?String(r[c.sku]==null?"":r[c.sku]).trim():"";
+    var filled=r.filter(function(x){return x!=null&&String(x).trim()!==""});
+    if(/^total/i.test(sku)||filled.some(function(x){return /^total$/i.test(String(x).trim())})){pastTotal=true;return}
+    if(!sku){if(pastTotal&&filled.length===1&&String(filled[0]).length>25)after.push(String(filled[0]).trim());return}
+    if(pastTotal)return;
+    var g=function(i){return i>=0?r[i]:null};
+    var sp=null;if(splits.length){sp={};splits.forEach(function(s){var v=num(r[s.i]);if(v)sp[s.k]=v})}
+    var q=num(g(c.qty));if(q==null&&sp)q=Object.keys(sp).reduce(function(s,k){return s+sp[k]},0);
+    var d=g(c.delivery);if(d instanceof Date)d=d.toISOString().slice(0,10);else if(typeof d==="number"&&d>30000&&d<80000){var dt=XLSX.SSF.parse_date_code(d);d=dt.y+"-"+String(dt.m).padStart(2,"0")+"-"+String(dt.d).padStart(2,"0")}
+    rows.push({line_no:num(g(c.line)),sku:sku,description:g(c.desc)?String(g(c.desc)).trim():null,asin:g(c.asin)||null,fnsku:g(c.fnsku)||null,barcode:g(c.barcode)||null,family:g(c.family)||null,
+      qty:q,qty_split:sp&&Object.keys(sp).length?sp:null,unit_price:num(g(c.price))!=null?r4(num(g(c.price))):null,required_delivery:d?String(d):null,note:g(c.note)?String(g(c.note)).trim():null});
+  });
+  if(!rows.length)throw new Error("No item rows found under the header.");
+  rows.forEach(function(x,i){if(x.line_no==null)x.line_no=i+1});
+  if(typeof meta.poDate==="number"){var pd=XLSX.SSF.parse_date_code(meta.poDate);meta.poDate=pd.y+"-"+String(pd.m).padStart(2,"0")+"-"+String(pd.d).padStart(2,"0")}
+  meta.notes=meta.notes.concat(after);
+  meta.markets=splits.map(function(s){return s.k}).join(", ");
+  return {meta:meta,rows:rows};
+}
+function toISODate(s){
+  if(!s)return null;s=String(s);if(/^\d{4}-\d\d-\d\d/.test(s))return s.slice(0,10);
+  var m=s.match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/i);if(!m)return null;
+  var mi=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(m[1].toLowerCase())+1;
+  return m[3]+"-"+String(mi).padStart(2,"0")+"-"+String(m[2]).padStart(2,"0");
+}
+function pickFile(accept){return new Promise(function(res){var i=document.createElement("input");i.type="file";i.accept=accept||"";i.onchange=function(){res(i.files[0]||null)};i.click()})}
+function readBuf(f){return f.arrayBuffer?f.arrayBuffer():new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(r.result)};r.onerror=rej;r.readAsArrayBuffer(f)})}
+async function importPO(o){
+  var f=await pickFile(".xlsx,.xls,.csv");if(!f)return;var p;
+  try{p=parseExcel(await readBuf(f))}catch(e){toast(e.message,5000);return}
+  var tot=r2(p.rows.reduce(function(s,x){return s+(+x.qty||0)*(+x.unit_price||0)},0));
+  var preset={title:p.meta.title||null,po_number:p.meta.poNumber||null,supplier:p.meta.supplier||null,markets:p.meta.markets||null,currency:p.meta.currency||"USD",
+    po_date:/^\d{4}-\d\d-\d\d/.test(p.meta.poDate||"")?String(p.meta.poDate).slice(0,10):todayISO(),notes:p.meta.notes.length?p.meta.notes.join("\n"):null};
+  var due=p.rows.map(function(x){return toISODate(x.required_delivery)}).filter(Boolean).sort().pop();if(due)preset.due_date=due;
+  if(!o){
+    toast("Found "+plural(p.rows.length,"line")+", "+money(tot)+". Check the order details.",4000);
+    o=await newOrder(preset);if(!o)return;
+  } else {
+    var ok=await openDialog("Import PO lines",'<p style="margin:0">Found <strong>'+plural(p.rows.length,"line")+'</strong> ('+qty(p.rows.reduce(function(s,x){return s+(+x.qty||0)},0))+' pcs, '+money(tot)+') in '+esc(f.name)+'.</p>'+(orderLines(o.id).length?'<p class="muted" style="margin:0">These replace the current '+plural(orderLines(o.id).length,"line")+' on this order.</p>':''),"Import");
+    if(!ok)return;await api.del("sc_lines",orderLines(o.id).map(function(l){return l.id}));
+  }
+  var lines=p.rows.map(function(x){return blank("sc_lines",Object.assign({order_id:o.id},x))});
+  await ensureItems(o,lines);await api.put("sc_lines",lines);
+  await uploadOrderFiles(o,[f],"po",true);
+  await reload();go("order-"+o.id);toast("Imported "+plural(lines.length,"line")+" and attached "+f.name);
+}
+async function importPI(o){
+  var f=await pickFile(".xlsx,.xls,.csv");if(!f)return;var p;
+  try{p=parseExcel(await readBuf(f))}catch(e){toast(e.message,5000);return}
+  var L=orderLines(o.id),upd=[],extra=[],used={};
+  p.rows.forEach(function(x){var m=L.find(function(l){return !used[l.id]&&normSku(l.sku)===normSku(x.sku)});
+    if(m){used[m.id]=1;upd.push(Object.assign({},m,{pi_sku:x.sku,pi_qty:x.qty,pi_price:x.unit_price}))}
+    else extra.push(blank("sc_lines",{order_id:o.id,line_no:x.line_no,sku:x.sku,description:x.description,pi_sku:x.sku,pi_qty:x.qty,pi_price:x.unit_price}))});
+  var ok=await openDialog("Import PI lines",'<p style="margin:0">'+plural(upd.length,"line")+' matched the PO by SKU.'+(extra.length?' '+plural(extra.length,"line")+' on the PI aren\'t on the PO and will be added as PI-only lines.':'')+(L.length-upd.length?' '+plural(L.length-upd.length,"PO line")+' aren\'t on this PI.':'')+'</p>',"Import");
+  if(!ok)return;await api.put("sc_lines",upd.concat(extra));await uploadOrderFiles(o,[f],"pi",true);await reload();toast("PI lines imported");
+}
+
+/* ---------- files ---------- */
+async function uploadOrderFiles(o,files,kind,quiet){
+  if(!files.length)return;if(!quiet)toast("Uploading "+plural(files.length,"file")+"…",20000);
+  var rows=[];
+  for(var i=0;i<files.length;i++){var f=files[i];
+    var path=store.path(S.filesKey,"orders",o.id,kind,Date.now()+"-"+safeName(f.name));
+    try{await store.upload(path,f)}catch(e){continue}
+    rows.push(blank("sc_files",{order_id:o.id,kind:kind,file_path:path,file_name:f.name,file_size:f.size}));
+  }
+  await api.put("sc_files",rows);
+  if(!quiet){await reload();toast(plural(rows.length,"file")+" uploaded")}
+}
+function deleteFile(id){
+  var f=S.files.find(function(x){return x.id===id});if(!f)return;
+  openDialog("Delete "+f.file_name+"?",'<p class="muted" style="margin:0">The file is removed from this order.</p>',"Delete",true).then(async function(ok){if(!ok)return;await api.del("sc_files",id);await store.remove(f.file_path).catch(function(){});await reload();toast("File deleted")});
+}
+
+/* ---------- spec sheets ---------- */
+async function uploadSpec(item,file){
+  var v=(specsFor(item.id)[0]||{version:0}).version+1;
+  var path=store.path(S.filesKey,"specs",safeName(item.sku),"v"+v+"-"+safeName(file.name));
+  await store.upload(path,file);
+  await api.put("sc_specs",blank("sc_specs",{item_id:item.id,version:v,file_path:path,file_name:file.name,file_size:file.size}));
+  await reload();
+}
+function matchSku(fileName){
+  var base=normSku(String(fileName).replace(/\.[^.]+$/,"")),best=null;
+  S.items.forEach(function(i){var k=normSku(i.sku);if(k&&base.indexOf(k)>=0&&(!best||k.length>normSku(best.sku).length))best=i});
+  return best;
+}
+async function bulkSpecs(files){
+  if(!files.length)return;var matched=[],unmatched=[];
+  files.forEach(function(f){var it=matchSku(f.name);if(it)matched.push({f:f,it:it});else unmatched.push(f.name)});
+  var ok=await openDialog("Upload spec sheets",'<p style="margin:0">'+plural(matched.length,"file")+' matched an item'+(unmatched.length?', '+unmatched.length+' didn\'t':'')+'.</p>'+
+    (matched.length?'<div class="tablewrap" style="max-height:220px;overflow:auto"><table><tbody>'+matched.map(function(m){return '<tr><td class="small">'+esc(m.f.name)+'</td><td class="mono">'+esc(m.it.sku)+'</td><td>'+(currentSpec(m.it)?'<span class="tag info">new version</span>':'<span class="tag ok">first</span>')+'</td></tr>'}).join("")+'</tbody></table></div>':'')+
+    (unmatched.length?'<p class="small muted" style="margin:0">Not matched (no SKU in the file name): '+esc(unmatched.join(", "))+'</p>':''),matched.length?"Upload "+matched.length:null);
+  if(!ok)return;toast("Uploading "+plural(matched.length,"spec sheet")+"…",60000);
+  var rows=[],counts={};
+  for(var i=0;i<matched.length;i++){var m=matched[i];counts[m.it.id]=(counts[m.it.id]||(specsFor(m.it.id)[0]||{version:0}).version)+1;var v=counts[m.it.id];
+    var path=store.path(S.filesKey,"specs",safeName(m.it.sku),"v"+v+"-"+safeName(m.f.name));
+    try{await store.upload(path,m.f)}catch(e){continue}
+    rows.push(blank("sc_specs",{item_id:m.it.id,version:v,file_path:path,file_name:m.f.name,file_size:m.f.size}));}
+  await api.put("sc_specs",rows);await reload();toast(plural(rows.length,"spec sheet")+" saved");
+}
+function showVersions(id){
+  var it=S.items.find(function(x){return x.id===id});var vs=specsFor(id);
+  openDialog(it.sku+" spec sheets",'<ul class="filelist">'+vs.map(function(s){var used=S.lines.filter(function(l){return l.spec_id===s.id}).map(function(l){return l.order_id}).filter(function(v,i,a){return a.indexOf(v)===i}).length;
+    return '<li><span class="tag '+(s===vs[0]?"ok":"off")+'">v'+s.version+'</span><span class="n">'+esc(s.file_name)+'</span><span class="small muted">'+dateLabel(s.created_at)+(used?', used by '+plural(used,"order"):'')+'</span><button class="iconbtn" type="button" data-open-file="'+esc(s.file_path)+'">Open</button></li>'}).join("")+'</ul>',null);
+}
+function itemForm(i){
+  return row(inputF("SKU","sku",i.sku,"text","required").replace('class="field"','class="field grow"'),'<label class="field">Brand<select name="brand">'+BRANDS.map(function(b){return '<option'+(i.brand===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label>')+
+    inputF("Description","description",i.description)+row(inputF("Family","family",i.family),inputF("Color","color",i.color),inputF("Size","size",i.size))+
+    row(inputF("ASIN","asin",i.asin),inputF("FNSKU","fnsku",i.fnsku),inputF("Barcode","barcode",i.barcode))+
+    row(inputF("Unit price","unit_price",i.unit_price,"number",'step="0.0001"'),inputF("Master carton qty","master_qty",i.master_qty,"number"),inputF("Inner carton qty","inner_qty",i.inner_qty,"number"))+
+    '<label class="field">Notes (QC points, packing, materials)<textarea name="notes" style="min-height:60px">'+esc(i.notes||"")+'</textarea></label>';
+}
+function readItemForm(fd,i){["sku","brand","description","family","color","size","asin","fnsku","barcode","notes"].forEach(function(k){i[k]=fv(fd,k)||null});
+  i.unit_price=num(fv(fd,"unit_price"));i.master_qty=num(fv(fd,"master_qty"));i.inner_qty=num(fv(fd,"inner_qty"));i.updated_at=new Date().toISOString();return i}
+function editItem(id){
+  var i=id?Object.assign({},S.items.find(function(x){return x.id===id})):blank("sc_items",{brand:ui.brand||"Yankee"});
+  openDialog(id?"Edit "+i.sku:"Add item",itemForm(i)+(id?'<p style="margin:0"><button class="iconbtn del" type="button" id="delItem">Delete item</button></p>':''),"Save",false,function(form){
+    var d=form.querySelector("#delItem");if(d)d.addEventListener("click",async function(){
+      if(S.lines.some(function(l){return normSku(l.sku)===normSku(i.sku)})){toast("This SKU is on an order, so it stays in the library.");return}
+      $("#dlg").close();var paths=specsFor(i.id).map(function(s){return s.file_path});await api.del("sc_items",i.id);await store.remove(paths).catch(function(){});await reload();toast("Item deleted")});
+  }).then(function(fd){if(!fd)return;readItemForm(fd,i);
+    if(S.items.some(function(x){return x.id!==i.id&&normSku(x.sku)===normSku(i.sku)})){toast(i.sku+" is already in the library.");return}
+    api.put("sc_items",i).then(reload).then(function(){toast("Item saved")})});
+}
+
+/* ---------- PDFs ---------- */
+function pdfText(s){return String(s==null?"":s).replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D]/g,'"').replace(/[\u2013\u2014]/g,"-").replace(/\u2022/g,"-").replace(/[^\x00-\xFF]/g,"?")}
+function newDoc(){var D=window.jspdf.jsPDF;return new D({unit:"mm",format:"a4"})}
+function docHeader(doc,title,sub){
+  var s=S.settings||{};doc.setFont("helvetica","bold");doc.setFontSize(13);doc.text(pdfText(s.company_name||"Elight"),14,16);
+  doc.setFont("helvetica","normal");doc.setFontSize(8.5);var y=21;
+  [s.company_address,s.company_ids,s.company_contact].filter(Boolean).join("\n").split("\n").forEach(function(t){doc.text(pdfText(t),14,y);y+=4});
+  doc.setFont("helvetica","bold");doc.setFontSize(15);doc.text(pdfText(title),196,16,{align:"right"});
+  doc.setFont("helvetica","normal");doc.setFontSize(9);if(sub)doc.text(pdfText(sub),196,22,{align:"right"});
+  return Math.max(y+4,30);
+}
+function footer(doc){var n=doc.getNumberOfPages();for(var i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(7.5);doc.setTextColor(120);doc.text("Page "+i+" of "+n,196,290,{align:"right"});doc.setTextColor(0)}}
+function buildPoPdf(o){
+  var doc=newDoc(),L=orderLines(o.id).filter(function(l){return +l.qty>0}),cur=o.currency||"USD",split=splitKeys(L);
+  var y=docHeader(doc,"PURCHASE ORDER",(o.po_number?o.po_number+"   ":"")+"Date: "+dateLabel(o.po_date));
+  doc.setFontSize(9);doc.setFont("helvetica","bold");doc.text("Supplier",14,y);doc.text("Order",110,y);doc.setFont("helvetica","normal");
+  var sl=doc.splitTextToSize(pdfText([o.supplier,o.supplier_address].filter(Boolean).join("\n")||"-"),85);doc.text(sl,14,y+5);
+  var ol=[o.title,"Brand: "+(o.brand||"-"),"Markets: "+(o.markets||"-"),"Required delivery: "+(o.due_date?dateLabel(o.due_date):"see lines"),"Currency: "+cur];doc.text(ol.map(pdfText),110,y+5);
+  y=y+8+Math.max(sl.length,ol.length)*4;
+  var head=["#","SKU","Description"].concat(split).concat(["Qty","Unit price","Total","Delivery"]);
+  var body=L.map(function(l){return [l.line_no,l.sku,l.description||""].concat(split.map(function(k){return l.qty_split&&l.qty_split[k]?qty(l.qty_split[k]):""})).concat([qty(l.qty),money(l.unit_price,cur),money(r2(l.qty*(+l.unit_price||0)),cur),/^\d{4}-\d\d-\d\d$/.test(l.required_delivery||"")?dateLabel(l.required_delivery):(l.required_delivery||"")]).map(pdfText)});
+  var t=totals(o);
+  body.push(["","","Total"].concat(split.map(function(k){return qty(L.reduce(function(s,l){return s+(l.qty_split&&+l.qty_split[k]||0)},0))})).concat([qty(t.qty),"",money(t.po,cur),""]));
+  doc.autoTable({head:[head],body:body,startY:y,styles:{fontSize:7.5,cellPadding:1.4},headStyles:{fillColor:[30,79,122]},columnStyles:{0:{cellWidth:8}},didParseCell:function(d){if(d.row.index===body.length-1&&d.section==="body")d.cell.styles.fontStyle="bold"}});
+  y=doc.lastAutoTable.finalY+6;
+  var notes=[o.deposit_pct!=null?"Payment: "+o.deposit_pct+"% deposit, balance per agreed terms.":null,o.notes].filter(Boolean).join("\n\n");
+  var noted=L.filter(function(l){return l.note});
+  if(noted.length)notes+=(notes?"\n\n":"")+"Item notes:\n"+noted.map(function(l){return "- "+l.sku+": "+l.note}).join("\n");
+  if(notes){doc.setFontSize(8.5);var nl=doc.splitTextToSize(pdfText(notes),182);if(y+nl.length*4>280){doc.addPage();y=16}doc.text(nl,14,y)}
+  footer(doc);return doc.output("blob");
+}
+function buildSummaryPdf(o){
+  var doc=newDoc(),L=orderLines(o.id),cur=o.currency||"USD",t=totals(o),issues=piCheck(o);
+  var y=docHeader(doc,"ORDER SUMMARY",orderName(o));
+  var piTotal=o.pi_total!=null&&o.pi_total!==""?+o.pi_total:(t.hasPI?t.pi:null);var dep=o.pi_deposit!=null&&o.pi_deposit!==""?+o.pi_deposit:(piTotal!=null&&o.deposit_pct?r2(piTotal*o.deposit_pct/100):null);
+  doc.autoTable({startY:y,theme:"plain",styles:{fontSize:8.5,cellPadding:1},columnStyles:{0:{fontStyle:"bold",cellWidth:36},2:{fontStyle:"bold",cellWidth:36}},
+    body:[["PO number",o.po_number||"-","Status",statusLabel(o.status)],["Brand",o.brand||"-","Markets",o.markets||"-"],["Supplier",o.supplier||"-","PO date",dateLabel(o.po_date)||"-"],
+      ["PI number",o.pi_number||"-","Due / ship date",dateLabel(o.due_date)||"-"],["PO total",money(t.po,cur),"PI total",piTotal!=null?money(piTotal,cur):"-"],
+      ["Deposit",dep!=null?money(dep,cur)+(o.pi_deposit!=null&&o.pi_deposit!==""?"":" (calc. "+o.deposit_pct+"%)"):"-","Balance",dep!=null&&piTotal!=null?money(r2(piTotal-dep),cur):"-"],
+      ["Lines / qty",t.lines+" lines, "+qty(t.qty)+" pcs","Spec sheets",(function(){var s={},n=0,m=0;L.forEach(function(l){var k=normSku(l.sku);if(s[k])return;s[k]=1;n++;if(!lineSpec(l))m++});return (n-m)+" of "+n+" attached"})()]].map(function(r){return r.map(pdfText)})});
+  y=doc.lastAutoTable.finalY+5;
+  function heading(t){if(y>265){doc.addPage();y=16}doc.setFont("helvetica","bold");doc.setFontSize(10.5);doc.text(t,14,y);doc.setFont("helvetica","normal");y+=2}
+  function para(t){doc.setFontSize(8.5);var l=doc.splitTextToSize(pdfText(t),182);if(y+l.length*4>282){doc.addPage();y=16}doc.text(l,14,y+3);y+=l.length*4+5}
+  if(o.pi_terms){heading("Payment terms (PI)");para(o.pi_terms)}
+  if(t.hasPI){heading("PI check");if(!issues.length)para("The PI matches the PO.");else{doc.autoTable({startY:y+1,styles:{fontSize:8,cellPadding:1.2},columnStyles:{0:{cellWidth:16,fontStyle:"bold"}},body:issues.map(function(i){return [i.lvl==="bad"?"Check":i.lvl==="warn"?"Review":"Note",pdfText(i.t)]})});y=doc.lastAutoTable.finalY+6}}
+  if(o.notes){heading("Order notes");para(o.notes)}
+  heading("Items");
+  var split=splitKeys(L);
+  var head=["#","SKU","Description"].concat(split).concat(["Qty","Price","Total"]).concat(t.hasPI?["PI qty","PI price","Check"]:[]).concat(["Spec","Note"]);
+  doc.autoTable({startY:y+1,head:[head],styles:{fontSize:6.8,cellPadding:1.1,overflow:"linebreak"},headStyles:{fillColor:[30,79,122]},
+    body:L.map(function(l){var sp=lineSpec(l);return [l.line_no,l.sku,l.description||""].concat(split.map(function(k){return l.qty_split&&l.qty_split[k]?qty(l.qty_split[k]):""})).concat([qty(l.qty),money(l.unit_price,cur),money(r2((+l.qty||0)*(+l.unit_price||0)),cur)])
+      .concat(t.hasPI?[qty(l.pi_qty),l.pi_price!=null?money(l.pi_price,cur):"-",lineFlags(l,o).map(function(f){return f.t}).join(", ")||"OK"]:[]).concat([sp?"v"+sp.spec.version:"missing",l.note||""]).map(pdfText)})});
+  y=doc.lastAutoTable.finalY+6;
+  var files=orderFiles(o.id);if(files.length){heading("Files");para(files.map(function(f){return "- "+(f.kind||"").toUpperCase()+": "+f.file_name}).join("\n"))}
+  var log=o.status_log||[];if(log.length){heading("History");para(log.map(function(e){return dateLabel(e.at)+"  "+statusLabel(e.status)+(e.note?" - "+e.note:"")}).join("\n"))}
+  doc.setFontSize(7.5);doc.setTextColor(120);doc.text(pdfText("Generated "+new Date().toLocaleString("en-GB")),14,290);doc.setTextColor(0);
+  footer(doc);return doc.output("blob");
+}
+function buildLinesXlsx(o){
+  var L=orderLines(o.id),split=splitKeys(L),t=totals(o);
+  var rows=L.map(function(l){var r={"#":l.line_no,"SKU":l.sku,"Description":l.description,"ASIN":l.asin,"FNSKU":l.fnsku,"Family":l.family};split.forEach(function(k){r[k+" qty"]=l.qty_split?l.qty_split[k]||null:null});
+    Object.assign(r,{"Qty":l.qty,"Unit price":l.unit_price,"Total":r2((+l.qty||0)*(+l.unit_price||0)),"Required delivery":l.required_delivery});
+    if(t.hasPI)Object.assign(r,{"PI part number":l.pi_sku,"PI qty":l.pi_qty,"PI price":l.pi_price,"PI check":lineFlags(l,o).map(function(f){return f.t}).join(", ")||"OK"});
+    var sp=lineSpec(l);r["Spec version"]=sp?"v"+sp.spec.version+" "+sp.spec.file_name:"missing";r["Note"]=l.note;return r});
+  var ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Order lines");
+  return XLSX.write(wb,{type:"array",bookType:"xlsx"});
+}
+async function downloadPackage(o){
+  toast("Building the order package…",60000);
+  var zip=new JSZip(),root=zip.folder(orderFolder(o)),fails=[];
+  var map={po:"1 PO",pi:"2 PI",other:"4 Other"};
+  for(var f of orderFiles(o.id)){try{root.folder(map[f.kind]||"4 Other").file(f.file_name,await readBuf(await store.blob(f.file_path)))}catch(e){fails.push(f.file_name)}}
+  var seen={};for(var l of orderLines(o.id)){var k=normSku(l.sku);if(!k||seen[k])continue;seen[k]=1;var sp=lineSpec(l);if(!sp)continue;
+    try{root.folder("3 Specs").file(safeName(l.sku)+" - v"+sp.spec.version+" - "+sp.spec.file_name,await readBuf(await store.blob(sp.spec.file_path)))}catch(e){fails.push(sp.spec.file_name)}}
+  root.file("Order summary.pdf",await readBuf(buildSummaryPdf(o)));
+  root.file("Order lines.xlsx",buildLinesXlsx(o));
+  if(!orderFiles(o.id,"po").length)root.folder("1 PO").file((o.po_number||"PO")+" (generated).pdf",await readBuf(buildPoPdf(o)));
+  var blob=new Blob([await zip.generateAsync({type:"uint8array"})],{type:"application/zip"});downloadBlob(blob,orderFolder(o)+".zip");
+  toast(fails.length?"Downloaded, but "+plural(fails.length,"file")+" couldn't be fetched: "+fails.join(", "):"Order package downloaded",fails.length?7000:3000);
+}
+async function poPdf(o){
+  var blob=buildPoPdf(o),name=(o.po_number||"PO")+".pdf";
+  var ok=await openDialog("PO PDF ready",'<p style="margin:0">Download it, or also attach it to this order under Files &gt; PO.</p>',"Download and attach");
+  downloadBlob(blob,name);if(ok){var f=new File([blob],name,{type:"application/pdf"});await uploadOrderFiles(o,[f],"po")}
+}
+
+/* ---------- settings ---------- */
+function editSettings(){
+  var s=S.settings||{};
+  openDialog("Settings",'<p class="small muted" style="margin:0">Company details printed on POs and order summaries.</p>'+inputF("Company name","company_name",s.company_name)+
+    '<label class="field">Address<textarea name="company_address" style="min-height:60px">'+esc(s.company_address||"")+'</textarea></label>'+inputF("Company / VAT number","company_ids",s.company_ids)+inputF("Phone and email","company_contact",s.company_contact)+
+    inputF("Default deposit %","default_deposit",s.default_deposit!=null?s.default_deposit:20,"number",'step="0.01" style="width:120px"')+
+    '<hr style="border:0;border-top:1px solid var(--rule);width:100%">'+inputF("New team PIN (leave empty to keep the current one)","newpin","","password",'minlength="6" autocomplete="new-password"'),"Save").then(async function(fd){
+    if(!fd)return;var n={company_name:fv(fd,"company_name"),company_address:fv(fd,"company_address"),company_ids:fv(fd,"company_ids"),company_contact:fv(fd,"company_contact"),default_deposit:num(fv(fd,"default_deposit"))};
+    await api.settings(n);var np=fv(fd,"newpin");
+    if(np){await api.setPin(np);PIN=np;try{localStorage.setItem("elight-sc-pin",np)}catch(e){}toast("Settings and PIN saved. Share the new PIN with the team.",4000)}else toast("Settings saved");
+    await reload();
+  });
+}
+
+/* ---------- seed: the orders sent on 25 Nov 2026 ---------- */
+var SEED={"orders":[{"brand":"Yankee","po_number":"PO260004","title":"First order 2027 - USA","supplier":"Blue Ocean Plastic Co., Ltd (via JTW Products Corp. Ltd)","supplier_address":"No 116 Haixi Road, Huangdao Area, Qingdao 266000, China. Tel +86 186 6182 6205","markets":"USA","po_date":"2026-09-23","due_date":"2027-01-15","currency":"USD","status":"pi_received","deposit_pct":20,"pi_number":"","pi_date":null,"pi_total":196242.55,"pi_deposit":null,"pi_terms":"20% deposit, 80% balance against copy of B/L. Latest ship date 35-45 days after confirming the order. +/-5% quantity and amount allowance.","notes":null,"lines":[{"line_no":1,"sku":"YPC-SR-30-MB","description":"Solar 30 Round- Micro-bubble","qty":250.0,"qty_split":null,"unit_price":60.1,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-30-MB","pi_qty":250.0,"pi_price":60.1},{"line_no":2,"sku":"YPC-SR-28-MB","description":"Solar 28 Round- Micro-bubble","qty":290.0,"qty_split":null,"unit_price":48.07,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-28-MB","pi_qty":290.0,"pi_price":48.07},{"line_no":3,"sku":"YPC-SR-24-MB","description":"Solar 24 Round- Micro-bubble","qty":740.0,"qty_split":null,"unit_price":35.44,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-24-MB","pi_qty":740.0,"pi_price":35.44},{"line_no":4,"sku":"YPC-SR-21-MB","description":"Solar 21 Round- Micro-bubble","qty":390.0,"qty_split":null,"unit_price":26.47,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-21-MB","pi_qty":390.0,"pi_price":26.47},{"line_no":5,"sku":"YPC-SR-18-MB","description":"Solar 18 Round- Micro-bubble","qty":320.0,"qty_split":null,"unit_price":18.77,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-18-MB","pi_qty":320.0,"pi_price":18.77},{"line_no":6,"sku":"YPC-SR-15-MB","description":"Solar 15 Round- Micro-bubble","qty":100.0,"qty_split":null,"unit_price":13.85,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-15-MB","pi_qty":100.0,"pi_price":13.85},{"line_no":7,"sku":"YPC-SRE-3050-MB","description":"Solar - 30 x 50-ft. Pool - Rectangular - Micro-bubble","qty":80.0,"qty_split":null,"unit_price":100.05,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-3050-MB","pi_qty":80.0,"pi_price":100.05},{"line_no":8,"sku":"YPC-SRE-2545-MB","description":"Solar - 25 x 45-ft. Pool - Rectangular - Micro-bubble","qty":65.0,"qty_split":null,"unit_price":75.05,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-2545-MB","pi_qty":65.0,"pi_price":75.05},{"line_no":9,"sku":"YPC-SRE-2044-MB","description":"Solar - 20 x 44-ft. Pool - Rectangular - Micro-bubble","qty":70.0,"qty_split":null,"unit_price":58.7,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-2044-MB","pi_qty":70.0,"pi_price":58.7},{"line_no":10,"sku":"YPC-SRE-2040-MB","description":"Solar - 20 x 40-ft. Pool - Rectangular - Micro-bubble","qty":175.0,"qty_split":null,"unit_price":53.36,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-2040-MB","pi_qty":175.0,"pi_price":53.36},{"line_no":11,"sku":"YPC-SRE-1836-MB","description":"Solar - 18 x 36-ft. Pool - Rectangular - Micro-bubble","qty":110.0,"qty_split":null,"unit_price":43.22,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1836-MB","pi_qty":110.0,"pi_price":43.22},{"line_no":12,"sku":"YPC-SRE-1636-MB","description":"Solar - 16 x 36-ft. Pool - Rectangular - Micro-bubble","qty":105.0,"qty_split":null,"unit_price":38.42,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1636-MB","pi_qty":105.0,"pi_price":38.42},{"line_no":13,"sku":"YPC-SRE-1632-MB","description":"Solar - 16 x 32-ft. Pool - Rectangular - Micro-bubble","qty":85.0,"qty_split":null,"unit_price":34.15,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1632-MB","pi_qty":85.0,"pi_price":34.15},{"line_no":14,"sku":"YPC-SRE-1428-MB","description":"Solar - 14 x 28-ft. Pool - Rectangular - Micro-bubble","qty":35.0,"qty_split":null,"unit_price":26.15,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1428-MB","pi_qty":35.0,"pi_price":26.15},{"line_no":15,"sku":"YPC-SRE-1224-MB","description":"Solar - 12 x 24-ft. Pool - Rectangular - Micro-bubble","qty":35.0,"qty_split":null,"unit_price":19.21,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1224-MB","pi_qty":35.0,"pi_price":19.21},{"line_no":16,"sku":"YPC-SO-2141-MB","description":"Solar 21 x 41-ft Pool - Oval - Micro- bubble","qty":50.0,"qty_split":null,"unit_price":57.53,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-2141-MB","pi_qty":50.0,"pi_price":57.53},{"line_no":17,"sku":"YPC-SO-1833-MB","description":"Solar 18 x 33-ft. Pool - Oval - Micro- bubble","qty":185.0,"qty_split":null,"unit_price":39.62,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1833-MB","pi_qty":185.0,"pi_price":39.62},{"line_no":18,"sku":"YPC-SO-1632-MB","description":"Solar 16 x 32-ft Pool - Oval - Micro- bubble","qty":70.0,"qty_split":null,"unit_price":34.15,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1632-MB","pi_qty":70.0,"pi_price":34.15},{"line_no":19,"sku":"YPC-SO-1625-MB","description":"Solar 16 x 25-ft Pool - Oval - Micro- bubble","qty":50.0,"qty_split":null,"unit_price":26.68,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1625-MB","pi_qty":50.0,"pi_price":26.68},{"line_no":20,"sku":"YPC-SO-1530-MB","description":"Solar 15 x 30-ft Pool - Oval - Micro- bubble","qty":180.0,"qty_split":null,"unit_price":30.02,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1530-MB","pi_qty":180.0,"pi_price":30.02},{"line_no":21,"sku":"YPC-SO-1224-MB","description":"Solar 12 x 24-ft. Pool - Oval - Micro- bubble","qty":105.0,"qty_split":null,"unit_price":19.21,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1224-MB","pi_qty":105.0,"pi_price":19.21},{"line_no":22,"sku":"YPC-SO-1218-MB","description":"Solar 12 x 18-ft. Pool - Oval - Micro- bubble","qty":50.0,"qty_split":null,"unit_price":14.41,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1218-MB","pi_qty":50.0,"pi_price":14.41},{"line_no":23,"sku":"YPC-SR-30-MB-B","description":"Solar 30 Round - Micro-bubble - Black","qty":60.0,"qty_split":null,"unit_price":60.1,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-30-MB-B","pi_qty":60.0,"pi_price":60.1},{"line_no":24,"sku":"YPC-SR-28-MB-B","description":"Solar 28 Round - Micro-bubble - Black","qty":65.0,"qty_split":null,"unit_price":52.35,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-28-MB-B","pi_qty":65.0,"pi_price":52.35},{"line_no":25,"sku":"YPC-SR-24-MB-B","description":"Solar 24 Round - Micro-bubble - Black","qty":165.0,"qty_split":null,"unit_price":38.46,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-24-MB-B","pi_qty":165.0,"pi_price":38.46},{"line_no":26,"sku":"YPC-SR-21-MB-B","description":"Solar 21 Round - Micro-bubble - Black","qty":85.0,"qty_split":null,"unit_price":29.45,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-21-MB-B","pi_qty":85.0,"pi_price":29.45},{"line_no":27,"sku":"YPC-SR-18-MB-B","description":"Solar 18 Round - Micro-bubble - Black","qty":90.0,"qty_split":null,"unit_price":21.63,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-18-MB-B","pi_qty":90.0,"pi_price":21.63},{"line_no":28,"sku":"YPC-SR-15-MB-B","description":"Solar 15 Round - Micro-bubble - Black","qty":75.0,"qty_split":null,"unit_price":15.02,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-15-MB-B","pi_qty":75.0,"pi_price":15.02},{"line_no":29,"sku":"YPC-LP-30-R_V3","description":"LINER PAD 30-ft. Pool cover - Round","qty":40.0,"qty_split":null,"unit_price":53.7,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Liner pads","pi_sku":"YPC-LP-30-R_V3","pi_qty":40.0,"pi_price":53.7},{"line_no":30,"sku":"YPC-LP-28-R_V2","description":"LINER PAD 28-ft. Pool cover - Round","qty":50.0,"qty_split":null,"unit_price":50.09,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Liner pads","pi_sku":"YPC-LP-28-R_V2","pi_qty":50.0,"pi_price":47.8},{"line_no":31,"sku":"YPC-LP-24-R_V3","description":"LINER PAD 24\u2019-ft Pool cover - Round","qty":200.0,"qty_split":null,"unit_price":36.9,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Liner pads","pi_sku":"YPC-LP-24-R_V3","pi_qty":200.0,"pi_price":36.9},{"line_no":32,"sku":"YPC-LP-18-R_V3","description":"LINER PAD 18\u2019-ft Pool cover - Round","qty":50.0,"qty_split":null,"unit_price":18.9,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Liner pads","pi_sku":"YPC-LP-18-R_V3","pi_qty":50.0,"pi_price":18.9},{"line_no":33,"sku":"YPC-LP-15-R_V3","description":"LINER PAD 15-ft. Pool cover - Round","qty":50.0,"qty_split":null,"unit_price":14.3,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Liner pads","pi_sku":"YPC-LP-15-R_V3","pi_qty":50.0,"pi_price":14.3},{"line_no":34,"sku":"YPC-LP-1833-O_V3","description":"LINER PAD 18 x 33-ft. Pool - Oval","qty":40.0,"qty_split":null,"unit_price":38.9,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Liner pads","pi_sku":"YPC-LP-1833-O_V3","pi_qty":40.0,"pi_price":38.9},{"line_no":35,"sku":"YPC-LP-1530-O_V3","description":"LINER PAD 15 x 30-ft Pool - Oval","qty":20.0,"qty_split":null,"unit_price":27.7,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Liner pads","pi_sku":"YPC-LP-1530-O_V3","pi_qty":20.0,"pi_price":27.7},{"line_no":36,"sku":"YPC-LP-1224-O_V3","description":"LINER PAD 12 x 24-ft. Pool - Oval","qty":30.0,"qty_split":null,"unit_price":17.9,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Liner pads","pi_sku":"YPC-LP-1224-O_V3","pi_qty":30.0,"pi_price":17.9},{"line_no":37,"sku":"YPC-LP-21-R_V4","description":"LINER PAD 21\u2019-ft Pool cover - Round","qty":70.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Liner pads","pi_sku":"YPC-LP-21-R_V4","pi_qty":70.0,"pi_price":26.9},{"line_no":38,"sku":"YPC-LP-1625-O_V4","description":"LINER PAD 16 x 25-ft Pool - Oval","qty":20.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Liner pads","pi_sku":"YPC-LP-1625-O_V4","pi_qty":20.0,"pi_price":25.75},{"line_no":39,"sku":"YPC-SRE-3050-MB-Black","description":"Solar - 30 x 50-ft. Pool - Rectangular - Micro-bubble-Black","qty":20.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"PC-SRE-3050-MB- Black","pi_qty":20.0,"pi_price":100.05},{"line_no":40,"sku":"YPC-SRE-2545-MB-Black","description":"Solar - 25 x 45-ft. Pool - Rectangular - Micro-bubble-Black","qty":30.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-2545-MB- Black","pi_qty":30.0,"pi_price":75.05},{"line_no":41,"sku":"YPC-SRE-2044-MB-Black","description":"Solar - 20 x 44-ft. Pool - Rectangular - Micro-bubble-Black","qty":30.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-2044-MB- Black","pi_qty":30.0,"pi_price":58.7},{"line_no":42,"sku":"YPC-SRE-2040-MB-Black","description":"Solar - 20 x 40-ft. Pool - Rectangular - Micro-bubble-Black","qty":100.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-2040-MB- Black","pi_qty":100.0,"pi_price":53.36},{"line_no":43,"sku":"YPC-SRE-1836-MB-Black","description":"Solar - 18 x 36-ft. Pool - Rectangular - Micro-bubble-Black","qty":50.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1836-MB- Black","pi_qty":50.0,"pi_price":43.22},{"line_no":44,"sku":"YPC-SRE-1636-MB-Black","description":"Solar - 16 x 36-ft. Pool - Rectangular - Micro-bubble-Black","qty":30.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1636-MB- Black","pi_qty":30.0,"pi_price":38.42},{"line_no":45,"sku":"YPC-SRE-1632-MB-Black","description":"Solar - 16 x 32-ft. Pool - Rectangular - Micro-bubble-Black","qty":20.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1632-MB- Black","pi_qty":20.0,"pi_price":34.15},{"line_no":46,"sku":"YPC-SRE-1428-MB-Black","description":"Solar - 14 x 28-ft. Pool - Rectangular - Micro-bubble-Black","qty":20.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1428-MB- Black","pi_qty":20.0,"pi_price":26.15},{"line_no":47,"sku":"YPC-SRE-1224-MB-Black","description":"Solar - 12 x 24-ft. Pool - Rectangular - Micro-bubble-Black","qty":20.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1224-MB- Black","pi_qty":20.0,"pi_price":19.21},{"line_no":48,"sku":"YPC-SO-2141-MB-Black","description":"Solar 21 x 41-ft Pool - Oval - Micro- bubble-Black","qty":30.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-2141-MB- Black","pi_qty":30.0,"pi_price":57.53},{"line_no":49,"sku":"YPC-SO-1833-MB-Black","description":"Solar 18 x 33-ft. Pool - Oval - Micro- bubble-Black","qty":100.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1833-MB- Black","pi_qty":100.0,"pi_price":39.62},{"line_no":50,"sku":"YPC-SO-1632-MB-Black","description":"Solar 16 x 32-ft Pool - Oval - Micro- bubble-Black","qty":40.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1632-MB- Black","pi_qty":40.0,"pi_price":34.15},{"line_no":51,"sku":"YPC-SO-1625-MB-Black","description":"Solar 16 x 25-ft Pool - Oval - Micro- bubble-Black","qty":20.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1625-MB- Black","pi_qty":20.0,"pi_price":26.68},{"line_no":52,"sku":"YPC-SO-1530-MB-Black","description":"Solar 15 x 30-ft Pool - Oval - Micro- bubble-Black","qty":60.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1530-MB- Black","pi_qty":60.0,"pi_price":30.02},{"line_no":53,"sku":"YPC-SO-1224-MB-Black","description":"Solar 12 x 24-ft. Pool - Oval - Micro- bubble-Black","qty":30.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1224-MB- Black","pi_qty":30.0,"pi_price":19.21},{"line_no":54,"sku":"YPC-SO-1218-MB-Black","description":"Solar 12 x 18-ft. Pool - Oval - Micro- bubble-Black","qty":20.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1218-MB- Black","pi_qty":20.0,"pi_price":14.14}]},{"brand":"Yankee","po_number":"PO260005","title":"First order 2027 - CA","supplier":"Blue Ocean Plastic Co., Ltd (via JTW Products Corp. Ltd)","supplier_address":"No 116 Haixi Road, Huangdao Area, Qingdao 266000, China. Tel +86 186 6182 6205","markets":"CA","po_date":"2026-09-23","due_date":"2027-01-15","currency":"USD","status":"pi_received","deposit_pct":20,"pi_number":"JJDO260929-CA","pi_date":"2026-09-23","pi_total":60873.45,"pi_deposit":12174.69,"pi_terms":"20% deposit, 80% balance against copy of B/L. Latest ship date 35-45 days after confirming the order. +/-5% quantity and amount allowance.","notes":null,"lines":[{"line_no":1,"sku":"YPC-SR-30-MB","description":"Solar 30 Round- Micro-bubble","qty":60.0,"qty_split":null,"unit_price":60.1,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-30-MB","pi_qty":60.0,"pi_price":60.1},{"line_no":2,"sku":"YPC-SR-28-MB","description":"Solar 28 Round- Micro-bubble","qty":85.0,"qty_split":null,"unit_price":48.07,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-28-MB","pi_qty":85.0,"pi_price":48.07},{"line_no":3,"sku":"YPC-SR-24-MB","description":"Solar 24 Round- Micro-bubble","qty":160.0,"qty_split":null,"unit_price":35.44,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-24-MB","pi_qty":160.0,"pi_price":35.44},{"line_no":4,"sku":"YPC-SR-21-MB","description":"Solar 21 Round- Micro-bubble","qty":95.0,"qty_split":null,"unit_price":26.47,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-21-MB","pi_qty":95.0,"pi_price":26.47},{"line_no":5,"sku":"YPC-SR-18-MB","description":"Solar 18 Round- Micro-bubble","qty":155.0,"qty_split":null,"unit_price":18.77,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-18-MB","pi_qty":155.0,"pi_price":18.77},{"line_no":6,"sku":"YPC-SR-15-MB","description":"Solar 15 Round- Micro-bubble","qty":105.0,"qty_split":null,"unit_price":13.85,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-15-MB","pi_qty":105.0,"pi_price":13.85},{"line_no":7,"sku":"YPC-SRE-3050-MB","description":"Solar - 30 x 50-ft. Pool - Rectangular - Micro-bubble","qty":30.0,"qty_split":null,"unit_price":100.05,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-3050-MB","pi_qty":30.0,"pi_price":100.05},{"line_no":8,"sku":"YPC-SRE-2545-MB","description":"Solar - 25 x 45-ft. Pool - Rectangular - Micro-bubble","qty":35.0,"qty_split":null,"unit_price":75.05,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-2545-MB","pi_qty":35.0,"pi_price":75.05},{"line_no":9,"sku":"YPC-SRE-2044-MB","description":"Solar - 20 x 44-ft. Pool - Rectangular - Micro-bubble","qty":25.0,"qty_split":null,"unit_price":58.7,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-2044-MB","pi_qty":25.0,"pi_price":58.7},{"line_no":10,"sku":"YPC-SRE-2040-MB","description":"Solar - 20 x 40-ft. Pool - Rectangular - Micro-bubble","qty":105.0,"qty_split":null,"unit_price":53.36,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-2040-MB","pi_qty":105.0,"pi_price":53.36},{"line_no":11,"sku":"YPC-SRE-1836-MB","description":"Solar - 18 x 36-ft. Pool - Rectangular - Micro-bubble","qty":50.0,"qty_split":null,"unit_price":43.22,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1836-MB","pi_qty":50.0,"pi_price":43.22},{"line_no":12,"sku":"YPC-SRE-1636-MB","description":"Solar - 16 x 36-ft. Pool - Rectangular - Micro-bubble","qty":35.0,"qty_split":null,"unit_price":38.42,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1636-MB","pi_qty":35.0,"pi_price":38.42},{"line_no":13,"sku":"YPC-SRE-1632-MB","description":"Solar - 16 x 32-ft. Pool - Rectangular - Micro-bubble","qty":45.0,"qty_split":null,"unit_price":34.15,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1632-MB","pi_qty":45.0,"pi_price":34.15},{"line_no":14,"sku":"YPC-SRE-1428-MB","description":"Solar - 14 x 28-ft. Pool - Rectangular - Micro-bubble","qty":35.0,"qty_split":null,"unit_price":26.15,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1428-MB","pi_qty":35.0,"pi_price":26.15},{"line_no":15,"sku":"YPC-SRE-1224-MB","description":"Solar - 12 x 24-ft. Pool - Rectangular - Micro-bubble","qty":35.0,"qty_split":null,"unit_price":19.21,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SRE-1224-MB","pi_qty":35.0,"pi_price":19.21},{"line_no":16,"sku":"YPC-SO-2141-MB","description":"Solar 21 x 41-ft Pool - Oval - Micro-bubble","qty":25.0,"qty_split":null,"unit_price":57.53,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-2141-MB","pi_qty":25.0,"pi_price":57.53},{"line_no":17,"sku":"YPC-SO-1833-MB","description":"Solar 18 x 33-ft. Pool - Oval - Micro- bubble","qty":75.0,"qty_split":null,"unit_price":39.62,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1833-MB","pi_qty":75.0,"pi_price":39.62},{"line_no":18,"sku":"YPC-SO-1632-MB","description":"Solar 16 x 32-ft Pool - Oval - Micro-bubble","qty":50.0,"qty_split":null,"unit_price":34.15,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1632-MB","pi_qty":50.0,"pi_price":34.15},{"line_no":19,"sku":"YPC-SO-1625-MB","description":"Solar 16 x 25-ft Pool - Oval - Micro-bubble","qty":60.0,"qty_split":null,"unit_price":26.68,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1625-MB","pi_qty":60.0,"pi_price":26.68},{"line_no":20,"sku":"YPC-SO-1530-MB","description":"Solar 15 x 30-ft Pool - Oval - Micro-bubble","qty":70.0,"qty_split":null,"unit_price":30.02,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1530-MB","pi_qty":70.0,"pi_price":30.02},{"line_no":21,"sku":"YPC-SO-1224-MB","description":"Solar 12 x 24-ft. Pool - Oval - Micro- bubble","qty":60.0,"qty_split":null,"unit_price":19.21,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1224-MB","pi_qty":60.0,"pi_price":19.21},{"line_no":22,"sku":"YPC-SO-1218-MB","description":"Solar 12 x 18-ft. Pool - Oval - Micro- bubble","qty":60.0,"qty_split":null,"unit_price":14.41,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SO-1218-MB","pi_qty":60.0,"pi_price":14.41},{"line_no":23,"sku":"YPC-SR-30-MB-B","description":"Solar 30 Round - Micro-bubble - Black","qty":30.0,"qty_split":null,"unit_price":60.1,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-30-MB-B","pi_qty":30.0,"pi_price":60.1},{"line_no":24,"sku":"YPC-SR-28-MB-B","description":"Solar 28 Round - Micro-bubble - Black","qty":40.0,"qty_split":null,"unit_price":52.35,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-28-MB-B","pi_qty":40.0,"pi_price":52.35},{"line_no":25,"sku":"YPC-SR-24-MB-B","description":"Solar 24 Round - Micro-bubble - Black","qty":80.0,"qty_split":null,"unit_price":38.46,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-24-MB-B","pi_qty":80.0,"pi_price":38.46},{"line_no":26,"sku":"YPC-SR-21-MB-B","description":"Solar 21 Round - Micro-bubble - Black","qty":40.0,"qty_split":null,"unit_price":29.45,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-21-MB-B","pi_qty":40.0,"pi_price":29.45},{"line_no":27,"sku":"YPC-SR-18-MB-B","description":"Solar 18 Round - Micro-bubble - Black","qty":40.0,"qty_split":null,"unit_price":21.63,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-18-MB-B","pi_qty":40.0,"pi_price":21.63},{"line_no":28,"sku":"YPC-SR-15-MB-B","description":"Solar 15 Round - Micro-bubble - Black","qty":30.0,"qty_split":null,"unit_price":15.02,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-SR-15-MB-B","pi_qty":30.0,"pi_price":15.02}]},{"brand":"Yankee","po_number":"PO260006","title":"First order 2027 - EU","supplier":"Blue Ocean Plastic Co., Ltd (via JTW Products Corp. Ltd)","supplier_address":"No 116 Haixi Road, Huangdao Area, Qingdao 266000, China. Tel +86 186 6182 6205","markets":"EU","po_date":"2026-09-23","due_date":"2027-01-15","currency":"USD","status":"pi_received","deposit_pct":20,"pi_number":"JJDO260929-EU","pi_date":"2026-09-23","pi_total":14062.3,"pi_deposit":2812.46,"pi_terms":"20% deposit, 80% balance against copy of B/L. Latest ship date 35-45 days after confirming the order. +/-5% quantity and amount allowance.","notes":null,"lines":[{"line_no":1,"sku":"YPC-R-MB-850","description":"850 CM Solar cover - Round","qty":40.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-R-MB-850","pi_qty":40.0,"pi_price":54.47},{"line_no":2,"sku":"YPC-R-MB-720","description":"720 CM Solar cover - Round","qty":40.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-R-MB-720","pi_qty":40.0,"pi_price":39.08},{"line_no":3,"sku":"YPC-R-MB-680","description":"680 CM Solar cover - Round","qty":40.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-R-MB-680","pi_qty":40.0,"pi_price":34.86},{"line_no":4,"sku":"YPC-R-MB-610","description":"610 CM Solar cover - Round","qty":30.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-R-MB-610","pi_qty":30.0,"pi_price":28.05},{"line_no":5,"sku":"YPC-R-MB-560","description":"560 CM Solar cover - Round","qty":60.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-R-MB-560","pi_qty":60.0,"pi_price":23.64},{"line_no":6,"sku":"YPC-R-MB-520","description":"520 CM Solar cover - Round","qty":60.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-R-MB-520","pi_qty":60.0,"pi_price":20.38},{"line_no":7,"sku":"YPC-R-MB-460","description":"460 CM Solar cover - Round","qty":110.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-R-MB-460","pi_qty":110.0,"pi_price":15.95},{"line_no":8,"sku":"YPC-R-MB-420","description":"420 CM Solar cover - Round","qty":60.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-R-MB-420","pi_qty":60.0,"pi_price":13.3},{"line_no":9,"sku":"YPC-RE-MB-460260","description":"460\u00d7260 CM - Solar cover - Rectengular","qty":50.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-RE-MB-460260","pi_qty":50.0,"pi_price":9.02},{"line_no":10,"sku":"YPC-RE-MB-680380","description":"680x380 CM - Solar cover - Rectengular","qty":60.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-RE-MB-680380","pi_qty":60.0,"pi_price":19.48},{"line_no":11,"sku":"YPC-RE-MB-710440","description":"710x440 CM - Solar cover - Rectengular","qty":30.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-RE-MB-710440","pi_qty":30.0,"pi_price":23.55},{"line_no":12,"sku":"YPC-RE-MB-780480","description":"780x480 CM - Solar cover - Rectengular","qty":20.0,"qty_split":null,"unit_price":0.0,"required_delivery":"2027-01-15","note":null,"asin":null,"fnsku":null,"family":"Solar covers","pi_sku":"YPC-RE-MB-780480","pi_qty":20.0,"pi_price":28.22}]},{"brand":"Yankee","po_number":"","title":"Yankee Pool Pillow 2027 (USA + Canada)","supplier":"","supplier_address":"","markets":"USA, CA","po_date":"2026-11-13","due_date":"2027-04-15","currency":"USD","status":"draft","deposit_pct":20,"pi_number":"","pi_date":null,"pi_total":null,"pi_deposit":null,"pi_terms":"","notes":"Required delivery:\n- Leaf nets: ship right after Chinese New Year 2027 (CNY = Feb 6, 2027)\n- All other items: delivered by April 15, 2027\n\nUnit prices = manufacturing price from the YANKEE 2026 cost sheet (Profitability USA). Freight not included. Liner pads & solar covers ordered separately.","lines":[{"line_no":1,"sku":"YPC-RLF-12","description":"Leaf net \u2013 round 12 ft","qty":90,"qty_split":{"USA":80,"CA":10},"unit_price":10.4,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYLVYTR","fnsku":"X003WSOCBV","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":2,"sku":"YPC-RLF-15","description":"Leaf net \u2013 round 15 ft","qty":150,"qty_split":{"USA":0,"CA":150},"unit_price":10.69,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPJL22LY","fnsku":"X003KCZZ1P","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":3,"sku":"YPC-RLF-18","description":"Leaf net \u2013 round 18 ft","qty":260,"qty_split":{"USA":10,"CA":250},"unit_price":14.24,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPJKBW88","fnsku":"X003KD1LNF","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":4,"sku":"YPC-RLF-21","description":"Leaf net \u2013 round 21 ft","qty":320,"qty_split":{"USA":0,"CA":320},"unit_price":18.3,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPJHP2S1","fnsku":"X003KD6D5L","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":5,"sku":"YPC-RLF-24","description":"Leaf net \u2013 round 24 ft","qty":480,"qty_split":{"USA":260,"CA":220},"unit_price":22.88,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPK1LMNX","fnsku":"X003KD5IJD","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":6,"sku":"YPC-RLF-28","description":"Leaf net \u2013 round 28 ft","qty":50,"qty_split":{"USA":40,"CA":10},"unit_price":28.96,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPJDQ1D3","fnsku":"X003KD5OXD","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":7,"sku":"YPC-RLF-30","description":"Leaf net \u2013 round 30 ft","qty":50,"qty_split":{"USA":30,"CA":20},"unit_price":32.64,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYPDSQM","fnsku":"X003WS7W6X","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":8,"sku":"YPC-OLF-1218","description":"Leaf net \u2013 oval 12 x 18 ft","qty":190,"qty_split":{"USA":100,"CA":90},"unit_price":10.43,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYN7LGT","fnsku":"X003WSODA1","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":9,"sku":"YPC-OLF-1224","description":"Leaf net \u2013 oval 12 x 24 ft","qty":220,"qty_split":{"USA":100,"CA":120},"unit_price":13.2,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYPFGS3","fnsku":"X003WSA0XZ","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":10,"sku":"YPC-OLF-1225","description":"Leaf net \u2013 oval 12 x 25 ft","qty":40,"qty_split":{"USA":0,"CA":40},"unit_price":17.0,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYMSDL5","fnsku":"X003WS7YRP","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":11,"sku":"YPC-OLF-1530","description":"Leaf net \u2013 oval 15 x 30 ft","qty":230,"qty_split":{"USA":150,"CA":80},"unit_price":18.9,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPJH91ZB","fnsku":"X003KD89D5","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":12,"sku":"YPC-OLF-1632","description":"Leaf net \u2013 oval 16 x 32 ft","qty":150,"qty_split":{"USA":100,"CA":50},"unit_price":21.04,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPLV7MZL","fnsku":"X003KEDQ5Z","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":13,"sku":"YPC-OLF-1834","description":"Leaf net \u2013 oval 18 x 34 ft","qty":240,"qty_split":{"USA":200,"CA":40},"unit_price":24.37,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPLXBC4Q","fnsku":"X003KEDVEV","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":14,"sku":"YPC-OLF-2141","description":"Leaf net \u2013 oval 21 x 41 ft","qty":90,"qty_split":{"USA":80,"CA":10},"unit_price":32.7,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYQMWTF","fnsku":"X003WS7ZER","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":15,"sku":"YPC-RLF-1224","description":"Leaf net \u2013 rectangular 12 x 24 ft","qty":180,"qty_split":{"USA":80,"CA":100},"unit_price":15.08,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYM2K2J","fnsku":"X003WS7XRV","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":16,"sku":"YPC-RLF-1428","description":"Leaf net \u2013 rectangular 14 x 28 ft","qty":110,"qty_split":{"USA":60,"CA":50},"unit_price":19.3,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYKCZN3","fnsku":"X003WSOBMV","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":17,"sku":"YPC-RLF-1632","description":"Leaf net \u2013 rectangular 16 x 32 ft","qty":170,"qty_split":{"USA":90,"CA":80},"unit_price":24.37,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPM2X469","fnsku":"X003KEFR6L","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":18,"sku":"YPC-RLF-1636","description":"Leaf net \u2013 rectangular 16 x 36 ft","qty":40,"qty_split":{"USA":20,"CA":20},"unit_price":26.7,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYQ7DYK","fnsku":"X003WSA0EJ","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":19,"sku":"YPC-RLF-1836","description":"Leaf net \u2013 rectangular 18 x 36 ft","qty":190,"qty_split":{"USA":120,"CA":70},"unit_price":29.33,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPM1NXXM","fnsku":"X003KEH27X","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":20,"sku":"YPC-RLF-2040","description":"Leaf net \u2013 rectangular 20 x 40 ft","qty":290,"qty_split":{"USA":220,"CA":70},"unit_price":34.74,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPLY5XMD","fnsku":"X003KE9WMV","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":21,"sku":"YPC-RLF-2044","description":"Leaf net \u2013 rectangular 20 x 44 ft","qty":20,"qty_split":{"USA":0,"CA":20},"unit_price":38.31,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYJMLPY","fnsku":"X003WS81SB","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":22,"sku":"YPC-RLF-2545","description":"Leaf net \u2013 rectangular 25 x 45 ft","qty":250,"qty_split":{"USA":190,"CA":60},"unit_price":47.3,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0BPM424N3","fnsku":"X003KEEWSZ","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":23,"sku":"YPC-RLF-3050","description":"Leaf net \u2013 rectangular 30 x 50 ft","qty":190,"qty_split":{"USA":140,"CA":50},"unit_price":60.8,"required_delivery":"Right after CNY 2027","note":null,"asin":"B0CCYMMSN2","fnsku":"X003WSA0KD","family":"Leaf nets","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":24,"sku":"YPC-RO-12","description":"Winter pool cover \u2013 round 12 ft \u2013 above ground \u2013 Sapphire","qty":210,"qty_split":{"USA":170,"CA":40},"unit_price":12.15,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPD3R4Y9","fnsku":"X003KBHPO1","family":"Winter covers \u2013 round","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":25,"sku":"YPC-RO-15","description":"Winter pool cover \u2013 round 15 ft \u2013 above ground \u2013 Sapphire","qty":740,"qty_split":{"USA":510,"CA":230},"unit_price":16.97,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B09WYZFNKR","fnsku":"X0037HGSQ9","family":"Winter covers \u2013 round","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":26,"sku":"YPC-RO-18","description":"Winter pool cover \u2013 round 18 ft \u2013 above ground \u2013 Sapphire","qty":2650,"qty_split":{"USA":2190,"CA":460},"unit_price":22.62,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B088ZMXQF2","fnsku":"X004FT1SQ3","family":"Winter covers \u2013 round","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":27,"sku":"YPC-RO-21","description":"Winter pool cover \u2013 round 21 ft \u2013 above ground \u2013 Sapphire","qty":2000,"qty_split":{"USA":1610,"CA":390},"unit_price":29.09,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0894CVX9G","fnsku":"X003KBO3CN","family":"Winter covers \u2013 round","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":28,"sku":"YPC-RO-24","description":"Winter pool cover \u2013 round 24 ft \u2013 above ground \u2013 Sapphire","qty":6300,"qty_split":{"USA":5960,"CA":340},"unit_price":35.9,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B08966BSDL","fnsku":"X003RBQX7J","family":"Winter covers \u2013 round","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":29,"sku":"YPC-RO-28","description":"Winter pool cover \u2013 round 28 ft \u2013 above ground \u2013 Sapphire","qty":1220,"qty_split":{"USA":1130,"CA":90},"unit_price":47.4,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B09WYYYRLX","fnsku":"X004FT61FV","family":"Winter covers \u2013 round","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":30,"sku":"YPC-RO-30","description":"Winter pool cover \u2013 round 30 ft \u2013 above ground \u2013 Sapphire","qty":920,"qty_split":{"USA":870,"CA":50},"unit_price":53.46,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPCT7ZZD","fnsku":"X003KBL26D","family":"Winter covers \u2013 round","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":31,"sku":"YPC-OV-1218","description":"Winter pool cover \u2013 oval 12 x 18 ft \u2013 above ground \u2013 Sapphire","qty":550,"qty_split":{"USA":270,"CA":280},"unit_price":16.56,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BZ8VRYFQ","fnsku":"X003RBUSCZ","family":"Winter covers \u2013 oval","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":32,"sku":"YPC-OV-1224","description":"Winter pool cover \u2013 oval 12 x 24 ft \u2013 above ground \u2013 Sapphire","qty":420,"qty_split":{"USA":230,"CA":190},"unit_price":20.96,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BZ8QQLT4","fnsku":"X003RBUMZD","family":"Winter covers \u2013 oval","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":33,"sku":"YPC-OV-1625","description":"Winter pool cover \u2013 oval 16 x 25 ft \u2013 above ground \u2013 Sapphire","qty":610,"qty_split":{"USA":470,"CA":140},"unit_price":27.02,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPCX9N8L","fnsku":"X003KBPENP","family":"Winter covers \u2013 oval","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":34,"sku":"YPC-OV-1530","description":"Winter pool cover \u2013 oval 15 x 30 ft \u2013 above ground \u2013 Sapphire","qty":500,"qty_split":{"USA":380,"CA":120},"unit_price":30.05,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPD11529","fnsku":"X003KBOM6F","family":"Winter covers \u2013 oval","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":35,"sku":"YPC-OV-1632","description":"Winter pool cover \u2013 oval 16 x 32 ft \u2013 above ground \u2013 Sapphire","qty":280,"qty_split":{"USA":220,"CA":60},"unit_price":33.45,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPCYNSBM","fnsku":"X003KBKKB1","family":"Winter covers \u2013 oval","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":36,"sku":"YPC-OV-1833","description":"Winter pool cover \u2013 oval 18 x 33 ft \u2013 above ground \u2013 Sapphire","qty":430,"qty_split":{"USA":310,"CA":120},"unit_price":37.46,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BZ8TGWJZ","fnsku":"X003RBULFJ","family":"Winter covers \u2013 oval","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":37,"sku":"YPC-OV-2141","description":"Winter pool cover \u2013 oval 21 x 41 ft \u2013 above ground \u2013 Sapphire","qty":240,"qty_split":{"USA":240,"CA":0},"unit_price":52.04,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPCXM6JG","fnsku":"X003KBKHBJ","family":"Winter covers \u2013 oval","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":38,"sku":"YPC-RE-1224","description":"Winter pool cover \u2013 rectangular 12 x 24 ft \u2013 in-ground \u2013 Sapphire","qty":200,"qty_split":{"USA":140,"CA":60},"unit_price":20.96,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPHQF2Y6","fnsku":"X003KCWBE9","family":"Winter covers \u2013 in-ground rect","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":39,"sku":"YPC-RE-1428","description":"Winter pool cover \u2013 rectangular 14 x 28 ft \u2013 in-ground \u2013 Sapphire","qty":180,"qty_split":{"USA":90,"CA":90},"unit_price":26.84,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPH97QL4","fnsku":"X003KCU051","family":"Winter covers \u2013 in-ground rect","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":40,"sku":"YPC-RE-1632","description":"Winter pool cover \u2013 rectangular 16 x 32 ft \u2013 in-ground \u2013 Sapphire","qty":360,"qty_split":{"USA":260,"CA":100},"unit_price":33.45,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B09WZ35QHL","fnsku":"X0037HODNJ","family":"Winter covers \u2013 in-ground rect","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":41,"sku":"YPC-RE-1636","description":"Winter pool cover \u2013 rectangular 16 x 36 ft \u2013 in-ground \u2013 Sapphire","qty":200,"qty_split":{"USA":200,"CA":0},"unit_price":37.12,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPH8C63W","fnsku":"X003KCU3NZ","family":"Winter covers \u2013 in-ground rect","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":42,"sku":"YPC-RE-1836","description":"Winter pool cover \u2013 rectangular 18 x 36 ft \u2013 in-ground \u2013 Sapphire","qty":540,"qty_split":{"USA":470,"CA":70},"unit_price":40.79,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPH2ZWC6","fnsku":"X003KCTLQF","family":"Winter covers \u2013 in-ground rect","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":43,"sku":"YPC-RE-2040","description":"Winter pool cover \u2013 rectangular 20 x 40 ft \u2013 in-ground \u2013 Sapphire","qty":980,"qty_split":{"USA":840,"CA":140},"unit_price":48.87,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B09WYYJCGT","fnsku":"X0037HJM5N","family":"Winter covers \u2013 in-ground rect","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":44,"sku":"YPC-RE-2044","description":"Winter pool cover \u2013 rectangular 20 x 44 ft \u2013 in-ground \u2013 Sapphire","qty":250,"qty_split":{"USA":160,"CA":90},"unit_price":53.28,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPD38NH3","fnsku":"X003KBPYUX","family":"Winter covers \u2013 in-ground rect","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":45,"sku":"YPC-RE-2545","description":"Winter pool cover \u2013 rectangular 25 x 45 ft \u2013 in-ground \u2013 Sapphire","qty":240,"qty_split":{"USA":170,"CA":70},"unit_price":65.62,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B09WZ1W4TG","fnsku":"X0037HA5GD","family":"Winter covers \u2013 in-ground rect","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":46,"sku":"YPC-RE-3050","description":"Winter pool cover \u2013 rectangular 30 x 50 ft \u2013 in-ground \u2013 Sapphire","qty":260,"qty_split":{"USA":250,"CA":10},"unit_price":84.67,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPCWJNSJ","fnsku":"X003KBMI7F","family":"Winter covers \u2013 in-ground rect","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":47,"sku":"YPC-RE-1632-BC","description":"Winter pool cover \u2013 rectangular 16 x 32 ft \u2013 in-ground \u2013 Basic (Emerald)","qty":90,"qty_split":{"USA":60,"CA":30},"unit_price":21.13,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0G2B7RBNP","fnsku":"X004WY4I8B","family":"Emerald covers","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":48,"sku":"YPC-RE-1636-BC","description":"Winter pool cover \u2013 rectangular 16 x 36 ft \u2013 in-ground \u2013 Basic (Emerald)","qty":50,"qty_split":{"USA":30,"CA":20},"unit_price":23.21,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0G2B7VG3M","fnsku":"X004WXWNOD","family":"Emerald covers","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":49,"sku":"YPC-RE-1836-BC","description":"Winter pool cover \u2013 rectangular 18 x 36 ft \u2013 in-ground \u2013 Basic (Emerald)","qty":120,"qty_split":{"USA":80,"CA":40},"unit_price":25.04,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0G2BCML5R","fnsku":"X004WXVXCL","family":"Emerald covers","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":50,"sku":"YPC-RE-2040-BC","description":"Winter pool cover \u2013 rectangular 20 x 40 ft \u2013 in-ground \u2013 Basic (Emerald)","qty":160,"qty_split":{"USA":160,"CA":0},"unit_price":29.3,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0G2B9LKF3","fnsku":"X004WY3ZW1","family":"Emerald covers","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":51,"sku":"YPC-RE-3050-BC","description":"Winter pool cover \u2013 rectangular 30 x 50 ft \u2013 in-ground \u2013 Basic (Emerald)","qty":70,"qty_split":{"USA":50,"CA":20},"unit_price":49.11,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0G2BCSQWG","fnsku":"X004WXWNH5","family":"Emerald covers","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":52,"sku":"YPC-RPP-4X4","description":"Round pool pillow 4 ft","qty":1060,"qty_split":{"USA":1050,"CA":10},"unit_price":5.17,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0BPHKVTV7","fnsku":"X003KCT26T","family":"Pool pillows","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":53,"sku":"YPC-RPP-5","description":"Round pool pillow 5 ft","qty":260,"qty_split":{"USA":230,"CA":30},"unit_price":5.3,"required_delivery":"By Apr 15, 2027","note":"RELAUNCH (US + CA) \u2014 new packaging/listing; new FNSKU to follow","asin":null,"fnsku":null,"family":"Pool pillows","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":54,"sku":"YPC-PP-4X4_N","description":"Pool cover pillow 4 x 4 ft","qty":1300,"qty_split":{"USA":1300,"CA":0},"unit_price":5.17,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0DFPN218T","fnsku":"X004DNPEXT","family":"Pool pillows","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":55,"sku":"YPC-PP-4X4X2","description":"Pool cover pillow 4 x 4 ft \u2013 2 pack","qty":240,"qty_split":{"USA":240,"CA":0},"unit_price":10.34,"required_delivery":"By Apr 15, 2027","note":"RELAUNCH (US + CA) \u2014 new packaging/listing; new FNSKU to follow","asin":null,"fnsku":null,"family":"Pool pillows","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":56,"sku":"YPC-PP-4X8","description":"Pool cover pillow 4 x 8 ft","qty":3630,"qty_split":{"USA":3430,"CA":200},"unit_price":7.97,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B087WHXJLY","fnsku":"X003KBDK81","family":"Pool pillows","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":57,"sku":"YPC-PP-4X8X2","description":"Pool cover pillow 4 x 8 ft \u2013 2 pack","qty":380,"qty_split":{"USA":380,"CA":0},"unit_price":15.94,"required_delivery":"By Apr 15, 2027","note":"RELAUNCH (US + CA) \u2014 new packaging/listing; new FNSKU to follow","asin":null,"fnsku":null,"family":"Pool pillows","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":58,"sku":"YPC-PP-4X15","description":"Pool cover pillow 4 x 15 ft","qty":1070,"qty_split":{"USA":960,"CA":110},"unit_price":14.08,"required_delivery":"By Apr 15, 2027","note":"RELAUNCH (US + CA) \u2014 new packaging/listing; new FNSKU to follow","asin":null,"fnsku":null,"family":"Pool pillows","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":59,"sku":"YPC-WWT-03-8-6pack","description":"Water weight tubes 8 ft \u2013 6 pack","qty":260,"qty_split":{"USA":190,"CA":70},"unit_price":28.4,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0DMN5L5NL","fnsku":"X004GNWKOH","family":"Water tubes","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":60,"sku":"YPC-WWT-01","description":"Water weight tubes 10 ft \u2013 5 pack","qty":1680,"qty_split":{"USA":1610,"CA":70},"unit_price":23.59,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0886JRZGZ","fnsku":"X003KCRX47","family":"Water tubes","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":61,"sku":"YPC-WWT-02-10-10pack","description":"Water weight tubes 10 ft (dual chamber) \u2013 10 pack","qty":190,"qty_split":{"USA":150,"CA":40},"unit_price":48.5,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0DMNC3NFX","fnsku":"X004GNZ03P","family":"Water tubes","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":62,"sku":"YPC-SC-1632-V3","description":"Safety cover 16 x 32 ft","qty":80,"qty_split":{"USA":80,"CA":0},"unit_price":159.88,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0H8P1W8CS","fnsku":"X005745195","family":"Safety covers","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":63,"sku":"YPC-SC-1836-V3","description":"Safety cover 18 x 36 ft","qty":70,"qty_split":{"USA":70,"CA":0},"unit_price":199.07,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0H8P3N8SD","fnsku":"X005746OIH","family":"Safety covers","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":64,"sku":"YPC-SC-2040-V3","description":"Safety cover 20 x 40 ft","qty":70,"qty_split":{"USA":70,"CA":0},"unit_price":220.53,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0H8P12CXB","fnsku":"X005742P7V","family":"Safety covers","pi_sku":null,"pi_qty":null,"pi_price":null},{"line_no":65,"sku":"YPC-PF-4x12","description":"Pool fence 4 x 12 ft","qty":300,"qty_split":{"USA":300,"CA":0},"unit_price":23.8,"required_delivery":"By Apr 15, 2027","note":null,"asin":"B0FYGNTVHS","fnsku":"X004WAPWPD","family":"Accessories & other","pi_sku":null,"pi_qty":null,"pi_price":null}]}],"settings":{"company_name":"Mayoran Ltd.","company_address":"Broshim 8, Ramot Hashavim\nRamot Hashavim 4593000, Israel","company_ids":"Company No. / VAT: 511646309","company_contact":"Tel +972-54-2400615  |  garbi.sylvie@gmail.com","default_deposit":20}};
+async function loadSeed(){
+  var ok=await openDialog("Load the 2027 orders",'<p style="margin:0">Adds 4 Yankee orders: the USA, CA and EU first orders (PO260004-6) with their PI lines, and the Pool Pillow Excel PO. Items go into the library automatically. Afterwards, drop each PDF into its order under Files.</p>',"Load orders");
+  if(!ok)return;toast("Loading…",20000);
+  await api.settings(Object.assign({},SEED.settings,S.settings||{}));
+  for(var so of SEED.orders){
+    var o=blank("sc_orders",{brand:so.brand,po_number:so.po_number||null,title:so.title,supplier:so.supplier||null,supplier_address:so.supplier_address||null,markets:so.markets,po_date:so.po_date,due_date:so.due_date,currency:so.currency,status:so.status,deposit_pct:so.deposit_pct,
+      pi_number:so.pi_number||null,pi_date:so.pi_date,pi_total:so.pi_total,pi_deposit:so.pi_deposit,pi_terms:so.pi_terms||null,notes:so.notes||null,
+      status_log:so.status==="draft"?[{status:"draft",at:so.po_date+"T09:00:00Z"}]:[{status:"draft",at:so.po_date+"T09:00:00Z"},{status:"po_sent",at:so.po_date+"T10:00:00Z"},{status:"pi_received",at:(so.pi_date||so.po_date)+"T12:00:00Z"}]});
+    await api.put("sc_orders",o);
+    var lines=so.lines.map(function(x){return blank("sc_lines",Object.assign({order_id:o.id},x))});
+    await ensureItems(o,lines);await reload();await api.put("sc_lines",lines);
+  }
+  await reload();toast("Orders loaded");
+}
+
+/* ---------- clicks ---------- */
+document.addEventListener("click",function(ev){
+  var tr=ev.target.closest("tr[data-open]");if(tr){go("order-"+tr.dataset.open);return}
+  var b=ev.target.closest("button,tr[data-line]");if(!b)return;var d=b.dataset;
+  var o=ui.view==="order"?S.orders.find(function(x){return x.id===ui.orderId}):null;
+  if(d.line&&o)return editLine(o,d.line);
+  if(d.openFile)return openFile(d.openFile);
+  if(d.delFile)return deleteFile(d.delFile);
+  if(d.editItem)return editItem(d.editItem);
+  if(d.versions)return showVersions(d.versions);
+  switch(d.act){
+    case "settings":return editSettings();
+    case "lock":PIN="";try{localStorage.removeItem("elight-sc-pin")}catch(e){}S.loaded=false;lockMsg="";render();return;
+    case "seed":return loadSeed();
+    case "new-order":return newOrder().then(function(n){if(n)reload().then(function(){go("order-"+n.id)})});
+    case "import-po":return importPO(null);
+    case "add-item":return editItem(null);
+  }
+  if(!o)return;
+  switch(d.act){
+    case "edit-order":return editOrder(o);
+    case "advance":return setStatus(o,STATUSES[statusIdx(o.status)+1].id);
+    case "set-status":return chooseStatus(o);
+    case "edit-notes":return editNotes(o);
+    case "delete-order":return deleteOrder(o);
+    case "add-line":return addLine(o);
+    case "import-lines":return importPO(o);
+    case "import-pi":return importPI(o);
+    case "copy-pi":return copyPI(o);
+    case "pi-header":return piHeader(o);
+    case "po-pdf":return poPdf(o);
+    case "package":return downloadPackage(o).catch(function(e){console.error(e);toast("Couldn't build the package: "+e.message,6000)});
+    case "refreeze":return api.put("sc_lines",orderLines(o.id).map(function(l){var it=itemBySku(l.sku),c=currentSpec(it);return Object.assign({},l,{spec_id:c?c.id:null})})).then(reload).then(function(){toast("Spec versions updated")});
+  }
+});
+
+/* ---------- boot ---------- */
+(function(){
+  if(!window.supabase){$("#view").innerHTML='<p>Couldn\'t load. Check the connection and refresh.</p>';return}
+  sb=window.supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  route();
+  if(PIN)reload().catch(function(e){console.error(e);if(PIN&&!S.loaded)$("#view").innerHTML='<div class="panel"><strong>Couldn\'t load.</strong><p class="small">'+esc(e.message||String(e))+'</p></div>'});
+})();
+})();
+
+</script>
+</body>
+</html>
