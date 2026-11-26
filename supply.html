@@ -511,13 +511,14 @@ function bulkSet(field){
 }
 async function downloadLibrary(items,label){
   var withSpec=items.filter(function(i){return currentSpec(i)});if(!withSpec.length){toast("No spec sheets to download.");return}
+  var seenPath={};withSpec=withSpec.filter(function(i){var k=brandOf(i)+"|"+famOf(i)+"|"+currentSpec(i).file_path;if(seenPath[k])return false;seenPath[k]=1;return true});
   var zip=new JSZip(),fails=[],root=zip.folder("Spec sheets");
   for(var k=0;k<withSpec.length;k++){var i=withSpec[k],sp=currentSpec(i);
     toast("Collecting spec sheets "+(k+1)+" of "+withSpec.length+"…",60000);
-    try{root.folder(safeName(brandOf(i)).replace(/_/g," ")).folder(safeName(famOf(i)).replace(/_/g," ")).file(safeName(i.sku)+" - v"+sp.version+" - "+sp.file_name,await readBuf(await store.blob(sp.file_path)))}catch(e){fails.push(i.sku)}}
+    try{root.folder(safeName(brandOf(i)).replace(/_/g," ")).folder(safeName(famOf(i)).replace(/_/g," ")).file(specZipName(i.sku,sp),await readBuf(await store.blob(sp.file_path)))}catch(e){fails.push(i.sku)}}
   var blob=new Blob([await zip.generateAsync({type:"uint8array"})],{type:"application/zip"});
   downloadBlob(blob,"Spec sheets"+(label?" - "+label:"")+" "+todayISO()+".zip");
-  toast(fails.length?"Downloaded, but "+plural(fails.length,"sheet")+" couldn't be fetched: "+fails.join(", "):plural(withSpec.length-fails.length,"spec sheet")+" downloaded",fails.length?7000:3000);
+  toast(fails.length?"Downloaded, but "+plural(fails.length,"sheet")+" couldn't be fetched: "+fails.join(", "):plural(withSpec.length-fails.length,"file")+" downloaded",fails.length?7000:3000);
 }
 
 /* ---------- dialogs ---------- */
@@ -747,20 +748,83 @@ function matchSku(fileName){
   S.items.forEach(function(i){var k=normSku(i.sku);if(k&&base.indexOf(k)>=0&&(!best||k.length>normSku(best.sku).length))best=i});
   return best;
 }
-async function bulkSpecs(files){
-  if(!files.length)return;var matched=[],unmatched=[];
-  files.forEach(function(f){var it=matchSku(f.name);if(it)matched.push({f:f,it:it});else unmatched.push(f.name)});
-  var ok=await openDialog("Upload spec sheets",'<p style="margin:0">'+plural(matched.length,"file")+' matched an item'+(unmatched.length?', '+unmatched.length+' didn\'t':'')+'.</p>'+
-    (matched.length?'<div class="tablewrap" style="max-height:220px;overflow:auto"><table><tbody>'+matched.map(function(m){return '<tr><td class="small">'+esc(m.f.name)+'</td><td class="mono">'+esc(m.it.sku)+'</td><td>'+(currentSpec(m.it)?'<span class="tag info">new version</span>':'<span class="tag ok">first</span>')+'</td></tr>'}).join("")+'</tbody></table></div>':'')+
-    (unmatched.length?'<p class="small muted" style="margin:0">Not matched (no SKU in the file name): '+esc(unmatched.join(", "))+'</p>':''),matched.length?"Upload "+matched.length:null);
-  if(!ok)return;toast("Uploading "+plural(matched.length,"spec sheet")+"…",60000);
-  var rows=[],counts={};
-  for(var i=0;i<matched.length;i++){var m=matched[i];counts[m.it.id]=(counts[m.it.id]||(specsFor(m.it.id)[0]||{version:0}).version)+1;var v=counts[m.it.id];
-    var path=store.path(S.filesKey,"specs",safeName(m.it.sku),"v"+v+"-"+safeName(m.f.name));
-    try{await store.upload(path,m.f)}catch(e){continue}
-    rows.push(blank("sc_specs",{item_id:m.it.id,version:v,file_path:path,file_name:m.f.name,file_size:m.f.size}));}
-  await api.put("sc_specs",rows);await reload();toast(plural(rows.length,"spec sheet")+" saved");
+/* read an Excel/CSV spec sheet: which library SKUs it lists, plus FNSKU / master qty to fill blanks */
+async function scanSpecFile(file){
+  var out={items:[],fills:{}};
+  if(!/\.(xlsx|xlsm|xls|csv)$/i.test(file.name))return out;
+  var wb;try{wb=XLSX.read(await readBuf(file),{type:"array"})}catch(e){return out}
+  var byKey={};S.items.forEach(function(i){byKey[normSku(i.sku)]=i});
+  var found={};
+  wb.SheetNames.forEach(function(sn){
+    var A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:false,defval:null,blankrows:false});
+    var hi=-1,cFn=-1,cMq=-1;
+    A.forEach(function(r,ri){
+      var hdr=r.findIndex(function(c){return /^\s*sku\s*$/i.test(String(c||""))});
+      if(hdr>=0&&hi<0){hi=ri;r.forEach(function(c,ci){var t=String(c||"").toLowerCase();if(cFn<0&&/fnsku|barcode/.test(t))cFn=ci;if(cMq<0&&/units?\s+in\s+master|master\s*(qty|quantity)|pcs\s*\/\s*ctn/.test(t))cMq=ci})}
+      r.forEach(function(c){var it=byKey[normSku(c)];if(!it)return;found[it.id]=it;
+        if(hi>=0&&ri>hi){var f=out.fills[it.id]=out.fills[it.id]||{};
+          if(cFn>=0&&r[cFn]){var v=String(r[cFn]).trim();if(/^X0[0-9A-Z]{8}$/i.test(v))f.fnsku=v;else f.barcode=v}
+          if(cMq>=0&&num(r[cMq])!=null)f.master_qty=Math.round(num(r[cMq]))}});
+    });
+  });
+  out.items=Object.keys(found).map(function(k){return found[k]});return out;
 }
+/* choose which items a file covers */
+function pickItems(fileName,preset){
+  var chosen={};(preset||[]).forEach(function(i){chosen[i.id]=true});
+  var list=S.items.slice().sort(function(a,b){return famOf(a).localeCompare(famOf(b))||String(a.sku).localeCompare(String(b.sku))});
+  var body='<p class="small muted" style="margin:0">Tick every item this spec sheet covers. Search narrows the list, e.g. <span class="mono">SR-</span> or <span class="mono">Round</span>.</p>'+
+    '<div class="toolbar" style="margin:0"><label class="field grow">Search<input type="search" id="pkQ" placeholder="SKU or description"></label><button class="btn small ghost" type="button" id="pkAll">Tick all shown</button><button class="iconbtn" type="button" id="pkNone">Untick all</button></div>'+
+    '<div id="pkList" style="max-height:300px;overflow:auto;border:1px solid var(--rule);border-radius:6px"></div><p class="small" id="pkCount" style="margin:0"></p>';
+  return openDialog("Which items does "+fileName+" cover?",body,"Attach",false,function(form){
+    var q=form.querySelector("#pkQ"),box=form.querySelector("#pkList");
+    function shown(){var s=q.value.trim().toLowerCase();return list.filter(function(i){return !s||(i.sku+" "+(i.description||"")+" "+famOf(i)).toLowerCase().indexOf(s)>=0})}
+    function draw(){var sh=shown(),fam="";
+      box.innerHTML=sh.map(function(i){var head=famOf(i)!==fam?'<div class="small" style="padding:6px 10px;background:var(--rule-soft);font-weight:600">'+esc(fam=famOf(i))+'</div>':'';
+        return head+'<label style="display:flex;gap:8px;padding:5px 10px;font-size:14px;align-items:baseline"><input type="checkbox" data-pk="'+i.id+'"'+(chosen[i.id]?' checked':'')+'><span class="mono">'+esc(i.sku)+'</span><span class="muted small">'+esc(i.description||"")+'</span></label>'}).join("")||'<p class="muted small" style="padding:10px;margin:0">No items match.</p>';
+      form.querySelector("#pkCount").textContent=plural(Object.keys(chosen).filter(function(k){return chosen[k]}).length,"item")+" ticked";}
+    box.addEventListener("change",function(e){var c=e.target.closest("[data-pk]");if(c){chosen[c.dataset.pk]=c.checked;draw()}});
+    q.addEventListener("input",draw);
+    form.querySelector("#pkAll").addEventListener("click",function(){shown().forEach(function(i){chosen[i.id]=true});draw()});
+    form.querySelector("#pkNone").addEventListener("click",function(){chosen={};draw()});
+    draw();
+  }).then(function(fd){if(!fd)return null;return S.items.filter(function(i){return chosen[i.id]})});
+}
+async function bulkSpecs(files){
+  if(!files.length)return;
+  var plan=[];
+  for(var f of files){
+    var byName=matchSku(f.name),scan=await scanSpecFile(f);
+    var items=scan.items.length?scan.items:(byName?[byName]:[]);
+    plan.push({f:f,items:items,fills:scan.fills,how:scan.items.length?"listed inside the file":(byName?"SKU in the file name":"")});
+  }
+  var matched=plan.filter(function(p){return p.items.length}),unmatched=plan.filter(function(p){return !p.items.length});
+  var ok=await openDialog("Upload spec sheets",
+    (matched.length?'<div class="tablewrap" style="max-height:260px;overflow:auto"><table><tbody>'+matched.map(function(p){return '<tr><td class="small">'+esc(p.f.name)+'<div class="muted">'+esc(p.how)+'</div></td><td class="small mono">'+esc(p.items.map(function(i){return i.sku}).join(", "))+'</td></tr>'}).join("")+'</tbody></table></div>':'')+
+    (unmatched.length?'<p class="small" style="margin:0"><strong>'+plural(unmatched.length,"file")+' without a SKU</strong> in the name or inside: '+esc(unmatched.map(function(p){return p.f.name}).join(", "))+'. Next you\'ll choose which items '+(unmatched.length===1?"it covers":"each covers")+'.</p>':''),
+    "Continue");
+  if(!ok)return;
+  for(var p of unmatched){var picked=await pickItems(p.f.name);if(picked&&picked.length)p.items=picked}
+  var todo=plan.filter(function(p){return p.items.length});if(!todo.length){toast("Nothing to upload.");return}
+  toast("Uploading "+plural(todo.length,"spec sheet")+"…",60000);
+  var rows=[],fills=[],next={},done=0,now=new Date().toISOString();
+  for(var t of todo){
+    var path=store.path(S.filesKey,"specs",Date.now()+"-"+safeName(t.f.name));
+    try{await store.upload(path,t.f)}catch(e){continue}
+    done++;
+    t.items.forEach(function(it){next[it.id]=(next[it.id]||(specsFor(it.id)[0]||{version:0}).version)+1;
+      rows.push(blank("sc_specs",{item_id:it.id,version:next[it.id],file_path:path,file_name:t.f.name,file_size:t.f.size}));
+      var fl=t.fills[it.id];if(fl){var c=Object.assign({},it),ch=false;["fnsku","barcode","master_qty"].forEach(function(k){if(fl[k]!=null&&(c[k]==null||c[k]===""))(c[k]=fl[k],ch=true)});if(ch){c.updated_at=now;fills.push(c)}}});
+  }
+  await api.put("sc_specs",rows);if(fills.length)await api.put("sc_items",fills);
+  await reload();
+  toast(plural(done,"file")+" attached to "+plural(rows.length,"item")+(fills.length?", "+plural(fills.length,"item")+" got FNSKU or carton details":""),4500);
+}
+/* a file can serve several items; only delete it from storage when nothing uses it any more */
+function specZipName(sku,sp){var shared=uniq(S.specs.filter(function(s){return s.file_path===sp.file_path}).map(function(s){return s.item_id})).length>1;
+  return (shared?"":safeName(sku)+" - ")+"v"+sp.version+" - "+sp.file_name}
+function unusedPaths(paths,exceptSpecIds){var ex={};(exceptSpecIds||[]).forEach(function(i){ex[i]=1});
+  return paths.filter(function(p){return !S.specs.some(function(s){return !ex[s.id]&&s.file_path===p})})}
 function showVersions(id){
   var it=S.items.find(function(x){return x.id===id});var vs=specsFor(id);
   openDialog(it.sku+" spec sheets",'<ul class="filelist">'+vs.map(function(s){var used=S.lines.filter(function(l){return l.spec_id===s.id}).map(function(l){return l.order_id}).filter(function(v,i,a){return a.indexOf(v)===i}).length;
@@ -780,7 +844,7 @@ function editItem(id){
   openDialog(id?"Edit "+i.sku:"Add item",itemForm(i)+(id?'<p style="margin:0"><button class="iconbtn del" type="button" id="delItem">Delete item</button></p>':''),"Save",false,function(form){
     var d=form.querySelector("#delItem");if(d)d.addEventListener("click",async function(){
       if(S.lines.some(function(l){return normSku(l.sku)===normSku(i.sku)})){toast("This SKU is on an order, so it stays in the library.");return}
-      $("#dlg").close();var paths=specsFor(i.id).map(function(s){return s.file_path});await api.del("sc_items",i.id);await store.remove(paths).catch(function(){});await reload();toast("Item deleted")});
+      $("#dlg").close();var own=specsFor(i.id);var paths=unusedPaths(uniq(own.map(function(s){return s.file_path})),own.map(function(s){return s.id}));await api.del("sc_items",i.id);await store.remove(paths).catch(function(){});await reload();toast("Item deleted")});
   }).then(function(fd){if(!fd)return;readItemForm(fd,i);
     if(S.items.some(function(x){return x.id!==i.id&&normSku(x.sku)===normSku(i.sku)})){toast(i.sku+" is already in the library.");return}
     api.put("sc_items",i).then(reload).then(function(){toast("Item saved")})});
@@ -858,8 +922,8 @@ async function downloadPackage(o){
   var zip=new JSZip(),root=zip.folder(orderFolder(o)),fails=[];
   var map={po:"1 PO",pi:"2 PI",other:"4 Other"};
   for(var f of orderFiles(o.id)){try{root.folder(map[f.kind]||"4 Other").file(f.file_name,await readBuf(await store.blob(f.file_path)))}catch(e){fails.push(f.file_name)}}
-  var seen={};for(var l of orderLines(o.id)){var k=normSku(l.sku);if(!k||seen[k])continue;seen[k]=1;var sp=lineSpec(l);if(!sp)continue;
-    try{root.folder("3 Specs").file(safeName(l.sku)+" - v"+sp.spec.version+" - "+sp.spec.file_name,await readBuf(await store.blob(sp.spec.file_path)))}catch(e){fails.push(sp.spec.file_name)}}
+  var seen={},seenPath={};for(var l of orderLines(o.id)){var k=normSku(l.sku);if(!k||seen[k])continue;seen[k]=1;var sp=lineSpec(l);if(!sp||seenPath[sp.spec.file_path])continue;seenPath[sp.spec.file_path]=1;
+    try{root.folder("3 Specs").file(specZipName(l.sku,sp.spec),await readBuf(await store.blob(sp.spec.file_path)))}catch(e){fails.push(sp.spec.file_name)}}
   root.file("Order summary.pdf",await readBuf(buildSummaryPdf(o)));
   root.file("Order lines.xlsx",buildLinesXlsx(o));
   if(!orderFiles(o.id,"po").length)root.folder("1 PO").file((o.po_number||"PO")+" (generated).pdf",await readBuf(buildPoPdf(o)));
