@@ -79,6 +79,10 @@ tbody tr.click{cursor:pointer}
 tbody tr.click:hover td{background:var(--rule-soft)}
 tr.sum td{font-weight:700;border-top:1px solid var(--ink)}
 tr.grp td{background:var(--rule-soft);border-top:1px solid var(--rule)}
+tr.bucket{cursor:pointer}
+tr.bucket:hover td{background:var(--accent-soft)}
+.caret{display:inline-block;width:14px;color:var(--muted)}
+tr.sub td{font-size:13.5px}
 tr.flag td{background:var(--warn-soft)}
 tr.flag.bad td{background:var(--danger-soft)}
 td.actions{text-align:right;white-space:nowrap}
@@ -142,7 +146,7 @@ body.locked .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 26 Nov, 14:30</span>
+      <span class="small" style="opacity:.7">Version 26 Nov, 16:10</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -175,7 +179,7 @@ var COLS={
 
 /* ---------- state ---------- */
 var S={items:[],specs:[],orders:[],lines:[],files:[],settings:{},filesKey:"",loaded:false};
-var ui={view:"orders",orderId:null,brand:"",family:"",status:"open",itemQuery:"",onlyIssues:false,sel:{}};
+var ui={view:"orders",orderId:null,brand:"",family:"",status:"open",itemQuery:"",onlyIssues:false,sel:{},open:{}};
 var sb=null,PIN="";
 try{PIN=localStorage.getItem("elight-sc-pin")||""}catch(e){}
 
@@ -480,14 +484,24 @@ function viewItems(){
   if(!S.items.length)return h+'<div class="panel empty">The library fills up automatically from the orders you add. You can also add items by hand.</div>';
   if(!list.length)return h+'<div class="panel empty">No items match.</div>';
   var groups=libraryGroups(list);
-  h+='<div class="tablewrap"><table><thead><tr><th style="width:28px"></th><th>SKU</th><th>Description</th><th>ASIN / FNSKU</th><th class="num">Last price</th><th>Spec sheet</th><th></th></tr></thead><tbody>'+
-    groups.map(function(g){var n=g.items.filter(function(i){return currentSpec(i)}).length,allSel=g.items.every(function(i){return ui.sel[i.id]});
-      return '<tr class="grp"><td><input type="checkbox" data-sel-group="'+esc(g.brand+"||"+g.family)+'"'+(allSel?' checked':'')+' aria-label="Select all in '+esc(g.family)+'"></td><td colspan="4"><strong>'+esc(g.family)+'</strong> <span class="muted small">'+esc(g.brand)+', '+plural(g.items.length,"item")+'</span></td><td colspan="2"><span class="tag '+(n===g.items.length?"ok":n?"info":"warn")+'">'+n+' of '+g.items.length+' specs</span>'+(n?' <button class="iconbtn" type="button" data-zip-group="'+esc(g.brand+"||"+g.family)+'">Download</button>':'')+'</td></tr>'+
-        g.items.map(function(i){var sp=currentSpec(i),nv=specsFor(i.id).length;
-          return '<tr><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap">'+esc(i.sku)+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?'<br>'+esc(i.fnsku):'')+'</td><td class="num">'+(i.unit_price?money(i.unit_price):'–')+'</td>'+
-            '<td>'+(sp?'<button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'" title="'+esc(sp.file_name)+'">v'+sp.version+' Open</button>'+(nv>1?'<button class="iconbtn" type="button" data-versions="'+i.id+'">'+nv+' versions</button>':''):'<span class="tag warn">Missing</span>')+'</td>'+
-            '<td class="actions"><label class="iconbtn" style="cursor:pointer">Upload<input type="file" hidden data-spec-for="'+i.id+'"></label><button class="iconbtn" type="button" data-edit-item="'+i.id+'">Edit</button></td></tr>'}).join("")}).join("")+
-    '</tbody></table></div>';
+  var openAll=!!ui.itemQuery.trim();
+  h+='<div class="tablewrap"><table><thead><tr><th style="width:28px"></th><th>Spec sheet / SKU</th><th>Description</th><th>ASIN / FNSKU</th><th class="num">Last price</th><th></th></tr></thead><tbody>'+
+    groups.map(function(g){var n=g.items.filter(function(i){return currentSpec(i)}).length,allSel=g.items.every(function(i){return ui.sel[i.id]}),gk=g.brand+"||"+g.family;
+      var buckets={},order=[];
+      g.items.forEach(function(i){var sp=currentSpec(i),k=sp?sp.file_path:"none";if(!buckets[k]){buckets[k]={key:gk+"||"+k,spec:sp,items:[]};order.push(k)}buckets[k].items.push(i)});
+      order.sort(function(a,b){return (a==="none")-(b==="none")||String(buckets[a].spec.file_name).localeCompare(String(buckets[b].spec.file_name))});
+      return '<tr class="grp"><td><input type="checkbox" data-sel-group="'+esc(gk)+'"'+(allSel?' checked':'')+' aria-label="Select all in '+esc(g.family)+'"></td><td colspan="3"><strong>'+esc(g.family)+'</strong> <span class="muted small">'+esc(g.brand)+', '+plural(g.items.length,"item")+'</span></td><td colspan="2" class="actions"><span class="tag '+(n===g.items.length?"ok":n?"info":"warn")+'">'+n+' of '+g.items.length+' have specs</span>'+(n?' <button class="iconbtn" type="button" data-zip-group="'+esc(gk)+'">Download family</button>':'')+'</td></tr>'+
+        order.map(function(k){var b=buckets[k],open=openAll||ui.open[b.key],sp=b.spec;
+          var head='<tr class="bucket" data-toggle="'+esc(b.key)+'"><td></td><td colspan="3"><span class="caret">'+(open?'▾':'▸')+'</span> '+
+            (sp?'<strong>'+esc(sp.file_name)+'</strong> <span class="tag ok">v'+sp.version+'</span> <span class="small muted">'+dateLabel(sp.created_at)+', '+plural(b.items.length,"item")+'</span>'
+               :'<strong>No spec sheet yet</strong> <span class="tag warn">'+plural(b.items.length,"item")+'</span>')+'</td>'+
+            '<td colspan="2" class="actions">'+(sp?'<button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'">Open</button><button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button>':'')+'</td></tr>';
+          if(!open)return head;
+          return head+b.items.map(function(i){var nv=specsFor(i.id).length;
+            return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:34px">'+esc(i.sku)+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td class="num">'+(i.unit_price?money(i.unit_price):'–')+'</td>'+
+              '<td class="actions">'+(nv>1?'<button class="iconbtn" type="button" data-versions="'+i.id+'">'+nv+' versions</button>':'')+'<label class="iconbtn" style="cursor:pointer">Upload<input type="file" hidden data-spec-for="'+i.id+'"></label><button class="iconbtn" type="button" data-edit-item="'+i.id+'">Edit</button></td></tr>'}).join("");
+        }).join("")}).join("")+
+    '</tbody></table></div><p class="small muted">Click a spec sheet to see the items it covers.</p>';
   return h;
 }
 function bindItems(){
@@ -755,7 +769,8 @@ function pickItems(fileName,preset){
   var list=S.items.slice().sort(function(a,b){return famOf(a).localeCompare(famOf(b))||String(a.sku).localeCompare(String(b.sku))});
   var body='<p class="small muted" style="margin:0">Tick every item this spec sheet covers. Search narrows the list, e.g. <span class="mono">SR-</span> or <span class="mono">Round</span>.</p>'+
     '<div class="toolbar" style="margin:0"><label class="field grow">Search<input type="search" id="pkQ" placeholder="SKU or description"></label><button class="btn small ghost" type="button" id="pkAll">Tick all shown</button><button class="iconbtn" type="button" id="pkNone">Untick all</button></div>'+
-    '<div id="pkList" style="max-height:300px;overflow:auto;border:1px solid var(--rule);border-radius:6px"></div><p class="small" id="pkCount" style="margin:0"></p>';
+    '<div id="pkList" style="max-height:300px;overflow:auto;border:1px solid var(--rule);border-radius:6px"></div><p class="small" id="pkCount" style="margin:0"></p>'+
+    '<label class="field">Family for these items (leave empty to keep their current family)<input name="pkFamily" list="famList3" value="'+esc(guessFamily(fileName,[]))+'"></label><datalist id="famList3">'+uniq(S.items.map(function(i){return i.family})).filter(Boolean).sort().map(function(f){return '<option value="'+esc(f)+'">'}).join("")+'</datalist>';
   return openDialog("Which items does "+fileName+" cover?",body,"Attach",false,function(form){
     var q=form.querySelector("#pkQ"),box=form.querySelector("#pkList");
     function shown(){var s=q.value.trim().toLowerCase();return list.filter(function(i){return !s||(i.sku+" "+(i.description||"")+" "+famOf(i)).toLowerCase().indexOf(s)>=0})}
@@ -768,7 +783,7 @@ function pickItems(fileName,preset){
     form.querySelector("#pkAll").addEventListener("click",function(){shown().forEach(function(i){chosen[i.id]=true});draw()});
     form.querySelector("#pkNone").addEventListener("click",function(){chosen={};draw()});
     draw();
-  }).then(function(fd){if(!fd)return null;return S.items.filter(function(i){return chosen[i.id]})});
+  }).then(function(fd){if(!fd)return null;var fam=fv(fd,"pkFamily");return S.items.filter(function(i){return chosen[i.id]}).map(function(i){return fam?Object.assign({},i,{__family:fam}):i})});
 }
 /* read an Excel/CSV spec sheet: every SKU row in it (known or new), plus any known SKU mentioned elsewhere */
 async function scanSpecFile(file){
@@ -818,19 +833,20 @@ async function bulkSpecs(files){
   var body=withRows.map(function(p,pi){var nNew=p.rows.filter(function(r){return !r.item}).length;
     return '<div class="panel" style="margin:0;padding:12px"><div class="small" style="font-weight:700;margin-bottom:6px">'+esc(p.f.name)+'</div>'+
       '<table><tbody>'+p.rows.map(function(r,ri){return '<tr><td style="width:24px"><input type="checkbox" name="use_'+pi+'_'+ri+'" checked></td><td class="mono" style="white-space:nowrap">'+esc(r.sku)+'</td><td class="small">'+esc(r.name||"")+'</td><td>'+(r.item?'<span class="tag ok">In library</span>':'<span class="tag info">New item</span>')+'</td></tr>'}).join("")+'</tbody></table>'+
-      (nNew?'<div class="toolbar" style="margin:10px 0 0"><label class="field">Brand for new items<select name="brand_'+pi+'">'+BRANDS.map(function(b){return '<option>'+b+'</option>'}).join("")+'</select></label><label class="field grow">Family for new items<input name="family_'+pi+'" value="'+esc(p.family)+'" list="famList2" placeholder="e.g. Solar covers"></label></div>':'')+'</div>';
+      '<div class="toolbar" style="margin:10px 0 0"><label class="field grow">Family for these items<input name="family_'+pi+'" value="'+esc(p.family)+'" list="famList2" placeholder="e.g. Solar covers round"></label>'+(nNew?'<label class="field">Brand for new items<select name="brand_'+pi+'">'+BRANDS.map(function(b){return '<option>'+b+'</option>'}).join("")+'</select></label>':'')+'</div></div>';
   }).join("")+'<datalist id="famList2">'+fams.map(function(f){return '<option value="'+esc(f)+'">'}).join("")+'</datalist>'+
     (noRows.length?'<p class="small" style="margin:0"><strong>No SKUs found in:</strong> '+esc(noRows.map(function(p){return p.f.name}).join(", "))+'. After this you\'ll pick the items '+(noRows.length===1?"it covers":"each covers")+'.</p>':'');
   var fd=await openDialog(withRows.length?"Approve the SKUs found":"Upload spec sheets",(withRows.length?'<p class="small muted" style="margin:0">Untick any SKU this sheet shouldn\'t be attached to. New items are added to the library with the details from the sheet.</p>':'')+body,withRows.length?"Approve and upload":"Continue");
   if(!fd)return;
   withRows.forEach(function(p,pi){p.rows=p.rows.filter(function(r,ri){return fd.get("use_"+pi+"_"+ri)});p.brand=fv(fd,"brand_"+pi)||"Yankee";p.family=fv(fd,"family_"+pi)||p.family||null});
-  for(var q of noRows){var picked=await pickItems(q.f.name);if(picked&&picked.length)q.rows=picked.map(function(i){return {sku:i.sku,item:i}})}
+  for(var q of noRows){var picked=await pickItems(q.f.name);if(picked&&picked.length){q.family=picked[0].__family||null;q.rows=picked.map(function(i){return {sku:i.sku,item:S.items.find(function(x){return x.id===i.id})}})}}
   var todo=plan.filter(function(p){return p.rows.length});if(!todo.length){toast("Nothing to upload.");return}
   toast("Uploading "+plural(todo.length,"spec sheet")+"…",60000);
   var now=new Date().toISOString(),newItems=[],fills=[];
   todo.forEach(function(p){p.rows.forEach(function(r){
     if(!r.item){r.item=blank("sc_items",{brand:p.brand||"Yankee",sku:r.sku,description:r.name,family:p.family,fnsku:r.fnsku,barcode:r.barcode,unit_price:r.price,master_qty:r.master_qty});newItems.push(r.item)}
-    else{var c=Object.assign({},r.item),ch=false;[["fnsku","fnsku"],["barcode","barcode"],["master_qty","master_qty"],["description","name"]].forEach(function(m){if(r[m[1]]!=null&&(c[m[0]]==null||c[m[0]]==="")){c[m[0]]=r[m[1]];ch=true}});if(ch){c.updated_at=now;fills.push(c)}}
+    else{var c=Object.assign({},r.item),ch=false;[["fnsku","fnsku"],["barcode","barcode"],["master_qty","master_qty"],["description","name"]].forEach(function(m){if(r[m[1]]!=null&&(c[m[0]]==null||c[m[0]]==="")){c[m[0]]=r[m[1]];ch=true}});
+      if(p.family&&c.family!==p.family){c.family=p.family;ch=true}if(ch){c.updated_at=now;fills.push(c)}}
   })});
   if(newItems.length||fills.length)await api.put("sc_items",newItems.concat(fills));
   var rows=[],next={},done=0;
@@ -994,10 +1010,12 @@ async function loadSeed(){
 /* ---------- clicks ---------- */
 document.addEventListener("click",function(ev){
   var tr=ev.target.closest("tr[data-open]");if(tr){go("order-"+tr.dataset.open);return}
+  var tg=ev.target.closest("tr[data-toggle]");if(tg&&!ev.target.closest("button,label,input")){ui.open[tg.dataset.toggle]=!ui.open[tg.dataset.toggle];render();return}
   var b=ev.target.closest("button,tr[data-line]");if(!b)return;var d=b.dataset;
   var o=ui.view==="order"?S.orders.find(function(x){return x.id===ui.orderId}):null;
   if(d.line&&o)return editLine(o,d.line);
   if(d.openFile)return openFile(d.openFile);
+  if(d.dlFile)return store.blob(d.dlFile).then(function(b){downloadBlob(b,d.dlName||"spec sheet")}).catch(function(){toast("Couldn't download the file.")});
   if(d.delFile)return deleteFile(d.delFile);
   if(d.editItem)return editItem(d.editItem);
   if(d.versions)return showVersions(d.versions);
