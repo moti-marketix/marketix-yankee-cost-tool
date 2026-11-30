@@ -646,7 +646,7 @@ function viewForecast(){
       '<label class="field grow">Supplier<select name="supplierId">'+fcSupplierOptions("")+'</select></label>'+
       '<label class="field">Amount<input type="number" name="amount" required step="0.01" min="0" inputmode="decimal" placeholder="0.00" style="width:130px"></label>'+
       '<label class="field">Repeat for<select name="repeat">'+[1,2,3,6,12].map(function(n){return '<option value="'+n+'">'+plural(n,"month")+'</option>'}).join("")+'</select></label>'+
-      '<label class="field grow">Note<input name="note" maxlength="200" placeholder="e.g. Q4 shipping estimate"></label>'+
+      '<label class="field grow">Note<input name="note" maxlength="200" placeholder="PO number or what it\'s for"></label>'+
       '<button class="btn" type="submit">Add forecast</button></div></form>';
   }
   h+='<div class="toolbar">'+yearSelect("fcYear",ui.fcYear,true)+
@@ -850,9 +850,7 @@ function bindView(){
     var start=f.get("y")+"-"+f.get("m"),sup=String(f.get("supplierId")||""),n=+f.get("repeat")||1,note=String(f.get("note")).trim();
     var add=[],skipped=0;
     for(var i=0;i<n;i++){var mk=shiftMonth(start,i);
-      if(S.forecasts.some(function(x){return x.month===mk&&(x.supplierId||"")===sup&&!x.piId&&x.status!=="paid"})){skipped++;continue}
       add.push({month:mk,supplierId:sup,amount:amt,note:note,status:"open"});}
-    if(!add.length){toast("A forecast already exists for "+(n>1?"those months":"that month")+". Edit it instead.");return}
     var btn=ff.querySelector("button[type=submit]");btn.disabled=true;
     store.addForecasts(add).then(function(){toast(plural(add.length,"forecast")+" added"+(skipped?", "+skipped+" skipped (already set)":""));ui.fcYear=add[0].month.slice(0,4);render()}).catch(function(){}).finally(function(){btn.disabled=false});
   });
@@ -965,7 +963,6 @@ function editForecast(id){
     '<label class="field">Amount<input type="number" name="amount" required step="0.01" min="0" inputmode="decimal" value="'+esc(f.amount)+'"></label>'+
     '<label class="field">Note<input name="note" maxlength="200" value="'+esc(f.note||"")+'"></label>',"Save changes").then(function(fd){
       if(!fd)return;var mk=fd.get("y")+"-"+fd.get("m"),sup=String(fd.get("supplierId")||"");
-      if(S.forecasts.some(function(x){return x.id!==id&&x.month===mk&&(x.supplierId||"")===sup&&!x.piId&&x.status!=="paid"})){toast("Another open forecast already covers "+fcName(sup)+" in "+monthLabel(mk)+".");return}
       store.updateForecast(id,{month:mk,supplierId:sup,amount:round2(parseFloat(fd.get("amount"))),note:String(fd.get("note")).trim()}).then(function(){toast("Changes saved")}).catch(function(){});
     });
 }
