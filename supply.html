@@ -79,6 +79,8 @@ tbody tr.click{cursor:pointer}
 tbody tr.click:hover td{background:var(--rule-soft)}
 tr.sum td{font-weight:700;border-top:1px solid var(--ink)}
 tr.grp td{background:var(--rule-soft);border-top:1px solid var(--rule)}
+tr.grp{cursor:pointer}
+tr.grp:hover td{background:var(--accent-soft)}
 tr.bucket{cursor:pointer}
 tr.bucket:hover td{background:var(--accent-soft)}
 .caret{display:inline-block;width:14px;color:var(--muted)}
@@ -146,7 +148,7 @@ body.locked .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 30 Nov, 17:15</span>
+      <span class="small" style="opacity:.7">Version 30 Nov, 17:50</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -179,7 +181,7 @@ var COLS={
 
 /* ---------- state ---------- */
 var S={items:[],specs:[],orders:[],lines:[],files:[],settings:{},filesKey:"",loaded:false};
-var ui={view:"orders",orderId:null,brand:"",family:"",supplier:"",libGaps:false,status:"open",itemQuery:"",onlyIssues:false,sel:{},open:{}};
+var ui={view:"orders",orderId:null,brand:"",family:"",supplier:"",libGaps:false,famOpen:{},status:"open",itemQuery:"",onlyIssues:false,sel:{},open:{}};
 var sb=null,PIN="";
 try{PIN=localStorage.getItem("elight-sc-pin")||""}catch(e){}
 
@@ -515,24 +517,26 @@ function viewItems(){
   if(!S.items.length)return h+'<div class="panel empty">The library fills up automatically from the orders you add. You can also add items by hand.</div>';
   if(!list.length)return h+'<div class="panel empty">No items match.</div>';
   var groups=libraryGroups(list);
+  h+='<div class="toolbar" style="margin:-6px 0 8px"><button class="iconbtn" type="button" data-act="lib-expand">Expand all</button><button class="iconbtn" type="button" data-act="lib-collapse">Collapse all</button></div>';
   var openAll=!!ui.itemQuery.trim();
   h+='<div class="tablewrap"><table><thead><tr><th style="width:28px"></th><th>Spec sheet / SKU</th><th>Description</th><th>ASIN / FNSKU</th><th class="num">Last price</th><th></th></tr></thead><tbody>'+
     groups.map(function(g){var n=g.items.filter(function(i){return libSpec(i)}).length,allSel=g.items.every(function(i){return ui.sel[i.id]}),gk=g.brand+"||"+g.family;
       var buckets={},order=[];
       g.items.forEach(function(i){var ss=libSpecs(i);if(!ss.length)ss=[null];ss.forEach(function(sp){var k=sp?sp.file_path:"none";if(!buckets[k]){buckets[k]={key:gk+"||"+k,spec:sp,items:[]};order.push(k)}buckets[k].items.push(i)})});
       order.sort(function(a,b){return (a==="none")-(b==="none")||String(buckets[a].spec.file_name).localeCompare(String(buckets[b].spec.file_name))});
-      return '<tr class="grp"><td><input type="checkbox" data-sel-group="'+esc(gk)+'"'+(allSel?' checked':'')+' aria-label="Select all in '+esc(g.family)+'"></td><td colspan="3"><strong>'+esc(g.family)+'</strong> <span class="muted small">'+esc(g.brand)+', '+plural(g.items.length,"item")+'</span></td><td colspan="2" class="actions"><span class="tag '+(n===g.items.length?"ok":n?"info":"warn")+'">'+n+' of '+g.items.length+' have specs</span>'+(function(){var gp=g.items.filter(function(i){return itemGaps(i).length}).length;return gp?' <span class="tag bad">'+gp+' missing details</span>':''})()+(n?' <button class="iconbtn" type="button" data-zip-group="'+esc(gk)+'">Download family</button>':'')+'</td></tr>'+
-        order.map(function(k){var b=buckets[k],open=openAll||ui.open[b.key],sp=b.spec;
-          var head='<tr class="bucket" data-toggle="'+esc(b.key)+'"><td></td><td colspan="3"><span class="caret">'+(open?'▾':'▸')+'</span> '+
+      var famOpen=openAll||ui.libGaps||ui.famOpen[gk];
+      return '<tr class="grp" data-toggle-fam="'+esc(gk)+'"><td><input type="checkbox" data-sel-group="'+esc(gk)+'"'+(allSel?' checked':'')+' aria-label="Select all in '+esc(g.family)+'"></td><td colspan="3"><span class="caret">'+(famOpen?'▾':'▸')+'</span> <strong>'+esc(g.family)+'</strong> <span class="small muted">'+plural(order.length,"spec sheet")+'</span> <span class="muted small">'+esc(g.brand)+', '+plural(g.items.length,"item")+'</span></td><td colspan="2" class="actions"><span class="tag '+(n===g.items.length?"ok":n?"info":"warn")+'">'+n+' of '+g.items.length+' have specs</span>'+(function(){var gp=g.items.filter(function(i){return itemGaps(i).length}).length;return gp?' <span class="tag bad">'+gp+' missing details</span>':''})()+(n?' <button class="iconbtn" type="button" data-zip-group="'+esc(gk)+'">Download family</button>':'')+'</td></tr>'+
+        (!famOpen?'':order.map(function(k){var b=buckets[k],open=openAll||ui.open[b.key],sp=b.spec;
+          var head='<tr class="bucket" data-toggle="'+esc(b.key)+'"><td></td><td colspan="3" style="padding-left:30px"><span class="caret">'+(open?'▾':'▸')+'</span> '+
             (sp?'<strong>'+esc(sp.file_name)+'</strong> <span class="tag ok">v'+sp.version+'</span> '+supTag(sp.supplier)+(sheetIssues(sp).length?' <button class="tag warn" type="button" style="border:0;cursor:pointer" data-gaps-file="'+esc(sp.file_path)+'" title="See what\'s missing">Sheet: '+sheetIssues(sp).length+' missing</button>':'')+' <span class="small muted">'+dateLabel(sp.created_at)+', '+plural(b.items.length,"item")+'</span>'
                :'<strong>No spec sheet yet</strong> <span class="tag warn">'+plural(b.items.length,"item")+'</span>')+'</td>'+
             '<td colspan="2" class="actions">'+(sp?(specIssues(sp).length||S.specs.some(function(s){return s.file_path===sp.file_path&&rowIssues(s).length})?'<button class="iconbtn" type="button" data-gaps-file="'+esc(sp.file_path)+'">What\'s missing</button>':'')+'<button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'">Open</button><button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button>':'')+'</td></tr>';
           if(!open)return head;
           return head+b.items.map(function(i){var nv=specsFor(i.id).length;
-            return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:34px">'+esc(i.sku)+(itemGaps(i).length?' <button class="tag bad" type="button" style="font-family:var(--font);border:0;cursor:pointer" data-gaps-file="'+esc(libSpec(i).file_path)+'" title="See what\'s missing">'+itemGaps(i).length+' missing</button>':'')+(i.supplier?'<div class="small muted" style="font-family:var(--font)">'+esc(knownName(i.supplier))+'</div>':'')+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td class="num">'+(i.unit_price?money(i.unit_price):'–')+'</td>'+
+            return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:58px">'+esc(i.sku)+(itemGaps(i).length?' <button class="tag bad" type="button" style="font-family:var(--font);border:0;cursor:pointer" data-gaps-file="'+esc(libSpec(i).file_path)+'" title="See what\'s missing">'+itemGaps(i).length+' missing</button>':'')+(i.supplier?'<div class="small muted" style="font-family:var(--font)">'+esc(knownName(i.supplier))+'</div>':'')+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td class="num">'+(i.unit_price?money(i.unit_price):'–')+'</td>'+
               '<td class="actions">'+(nv>1?'<button class="iconbtn" type="button" data-versions="'+i.id+'">'+nv+' versions</button>':'')+'<label class="iconbtn" style="cursor:pointer">Upload<input type="file" hidden data-spec-for="'+i.id+'"></label><button class="iconbtn" type="button" data-edit-item="'+i.id+'">Edit</button></td></tr>'}).join("");
-        }).join("")}).join("")+
-    '</tbody></table></div><p class="small muted">Click a spec sheet to see the items it covers.</p>';
+        }).join(""))}).join("")+
+    '</tbody></table></div><p class="small muted">Click a product type to see its spec sheets, then a spec sheet to see its SKUs.</p>';
   return h;
 }
 function bindItems(){
@@ -1208,6 +1212,7 @@ document.addEventListener("click",function(ev){
   var dor=ev.target.closest("[data-del-order]");if(dor){var od=S.orders.find(function(x){return x.id===dor.dataset.delOrder});if(od)deleteOrder(od);return}
   var tr=ev.target.closest("tr[data-open]");if(tr){go("order-"+tr.dataset.open);return}
   var gb=ev.target.closest("[data-gaps-file]");if(gb){ev.stopPropagation();showGaps(gb.dataset.gapsFile);return}
+  var tf=ev.target.closest("tr[data-toggle-fam]");if(tf&&!ev.target.closest("button,label,input")){ui.famOpen[tf.dataset.toggleFam]=!ui.famOpen[tf.dataset.toggleFam];render();return}
   var tg=ev.target.closest("tr[data-toggle]");if(tg&&!ev.target.closest("button,label,input")){ui.open[tg.dataset.toggle]=!ui.open[tg.dataset.toggle];render();return}
   var b=ev.target.closest("button,tr[data-line]");if(!b)return;var d=b.dataset;
   var o=ui.view==="order"?S.orders.find(function(x){return x.id===ui.orderId}):null;
@@ -1230,6 +1235,8 @@ document.addEventListener("click",function(ev){
     case "set-brand":return bulkSet("brand");
     case "set-supplier":return bulkSet("supplier");
     case "clear-sel":ui.sel={};render();return;
+    case "lib-expand":libraryGroups(libraryList()).forEach(function(g){var gk=g.brand+"||"+g.family;ui.famOpen[gk]=true;g.items.forEach(function(i){libSpecs(i).concat([null]).forEach(function(sp){ui.open[gk+"||"+(sp?sp.file_path:"none")]=true})})});render();return;
+    case "lib-collapse":ui.famOpen={};ui.open={};render();return;
   }
   if(!o)return;
   switch(d.act){
