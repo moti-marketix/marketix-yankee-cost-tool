@@ -12,6 +12,8 @@
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script>if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";</script>
 <style>
 :root{
   --bg:#F2F4F7; --surface:#FFFFFF; --ink:#16202B; --muted:#5B6878; --rule:#CDD5DF; --rule-soft:#E4E9EF;
@@ -148,7 +150,7 @@ body.locked .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 30 Nov, 17:50</span>
+      <span class="small" style="opacity:.7">Version 30 Nov, 19:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -385,7 +387,7 @@ function bindLock(){
 
 /* ---------- orders list ---------- */
 function viewOrders(){
-  var h='<div class="head"><div><h1>Orders</h1><p class="lede">Every PO with its PI, files and spec sheets.</p></div><div class="toolbar" style="margin:0"><button class="btn ghost" type="button" data-act="import-po">Import Excel PO</button><button class="btn" type="button" data-act="new-order">New order</button></div></div>';
+  var h='<div class="head"><div><h1>Orders</h1><p class="lede">Every PO with its PI, files and spec sheets.</p></div><div class="toolbar" style="margin:0"><button class="btn ghost" type="button" data-act="import-po">Import PO (PDF or Excel)</button><button class="btn" type="button" data-act="new-order">New order</button></div></div>';
   if(!S.orders.length){
     return h+'<div class="panel empty"><div>No orders yet.</div><p class="small">Load the four 2027 orders you sent (USA, CA and EU first orders with their PIs, plus the Pool Pillow Excel PO), or start a new one.</p><button class="btn" type="button" data-act="seed">Load the 2027 orders</button></div>';
   }
@@ -433,14 +435,14 @@ function viewOrder(o){
     '<div class="card"><div class="k">Deposit</div><div class="v">'+(dep!=null?money(dep,cur):'–')+'</div><div class="s">'+(o.pi_deposit!=null&&o.pi_deposit!==""?"As stated on PI":(dep!=null?"Calculated at "+o.deposit_pct+"%":""))+'</div></div>'+
     '<div class="card"><div class="k">Balance</div><div class="v">'+(dep!=null&&piTotal!=null?money(r2(piTotal-dep),cur):'–')+'</div></div></div>';
   // PI check
-  h+='<section class="panel"><div class="head"><h2>PI check</h2><div class="toolbar" style="margin:0"><button class="btn small ghost" type="button" data-act="pi-header">PI details</button><button class="btn small ghost" type="button" data-act="import-pi">Import PI from Excel</button><button class="btn small ghost" type="button" data-act="copy-pi">PI matches PO</button></div></div>';
-  if(!t.hasPI)h+='<p class="muted small" style="margin:0">No PI yet. When it arrives: upload the PDF under Files, then import its lines from Excel, or click "PI matches PO" and correct only the lines that differ.</p>';
+  h+='<section class="panel"><div class="head"><h2>PI check</h2><div class="toolbar" style="margin:0"><button class="btn small ghost" type="button" data-act="pi-header">PI details</button><button class="btn small ghost" type="button" data-act="import-pi">Import PI (PDF or Excel)</button><button class="btn small ghost" type="button" data-act="copy-pi">PI matches PO</button></div></div>';
+  if(!t.hasPI)h+='<p class="muted small" style="margin:0">No PI yet. When it arrives, click "Import PI" and pick the PDF or Excel: the lines, totals, deposit and terms are read and checked against the PO.</p>';
   else if(!issues.length)h+='<p style="margin:0"><span class="tag ok">PI matches the PO</span> Quantities, prices, part numbers, total and deposit all check out.</p>';
   else h+='<ul class="issues">'+issues.map(function(i){return '<li><span class="tag '+(i.lvl==="bad"?"bad":i.lvl==="warn"?"warn":"info")+'">'+(i.lvl==="bad"?"Check":i.lvl==="warn"?"Review":"Note")+'</span><span>'+esc(i.t)+'</span></li>'}).join("")+'</ul>';
   h+='</section>';
   // lines
   var nFlag=L.filter(function(l){return lineFlags(l,o).length}).length;
-  h+='<section style="margin-bottom:20px"><div class="head"><h2>Items <span class="muted small" style="font-weight:500">'+plural(L.length,"line")+'</span></h2><div class="toolbar" style="margin:0">'+(t.hasPI&&nFlag?'<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="onlyIssues"'+(ui.onlyIssues?' checked':'')+'> Only lines that differ ('+nFlag+')</label>':'')+'<button class="btn small ghost" type="button" data-act="import-lines">Import PO lines from Excel</button><button class="btn small" type="button" data-act="add-line">Add line</button></div></div>';
+  h+='<section style="margin-bottom:20px"><div class="head"><h2>Items <span class="muted small" style="font-weight:500">'+plural(L.length,"line")+'</span></h2><div class="toolbar" style="margin:0">'+(t.hasPI&&nFlag?'<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="onlyIssues"'+(ui.onlyIssues?' checked':'')+'> Only lines that differ ('+nFlag+')</label>':'')+'<button class="btn small ghost" type="button" data-act="import-lines">Import PO lines (PDF or Excel)</button><button class="btn small" type="button" data-act="add-line">Add line</button></div></div>';
   var shown=ui.onlyIssues?L.filter(function(l){return lineFlags(l,o).length}):L;
   if(!L.length)h+='<div class="panel empty">No items yet. Import them from an Excel PO or add them one by one.</div>';
   else{
@@ -744,8 +746,9 @@ function toISODate(s){
 function pickFile(accept){return new Promise(function(res){var i=document.createElement("input");i.type="file";i.accept=accept||"";i.onchange=function(){res(i.files[0]||null)};i.click()})}
 function readBuf(f){return f.arrayBuffer?f.arrayBuffer():new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(r.result)};r.onerror=rej;r.readAsArrayBuffer(f)})}
 async function importPO(o){
-  var f=await pickFile(".xlsx,.xls,.csv");if(!f)return;var p;
-  try{p=parseExcel(await readBuf(f))}catch(e){toast(e.message,5000);return}
+  var f=await pickFile(".pdf,.xlsx,.xls,.csv");if(!f)return;var p;
+  try{p=await readOrderDoc(f)}catch(e){await openDialog("Couldn't read the PO",'<p style="margin:0">'+esc(e.message)+'</p>',null);return}
+  if(p.rows.length&&p.header&&p.header.ref&&!p.meta.poNumber){}
   var tot=r2(p.rows.reduce(function(s,x){return s+(+x.qty||0)*(+x.unit_price||0)},0));
   var preset={title:p.meta.title||null,po_number:p.meta.poNumber||null,supplier:p.meta.supplier||null,markets:p.meta.markets||null,currency:p.meta.currency||"USD",
     po_date:/^\d{4}-\d\d-\d\d/.test(p.meta.poDate||"")?String(p.meta.poDate).slice(0,10):todayISO(),notes:p.meta.notes.length?p.meta.notes.join("\n"):null};
@@ -762,15 +765,99 @@ async function importPO(o){
   await uploadOrderFiles(o,[f],"po",true);
   await reload();go("order-"+o.id);toast("Imported "+plural(lines.length,"line")+" and attached "+f.name);
 }
+/* ---------- PDF reading (PO / PI documents) ---------- */
+async function readPdfText(buf){
+  var lib=window.pdfjsLib;if(!lib)throw new Error("PDF reader didn't load. Refresh and try again.");
+  var doc=await lib.getDocument({data:new Uint8Array(buf),isEvalSupported:false}).promise,out=[];
+  for(var p=1;p<=doc.numPages;p++){var tc=await (await doc.getPage(p)).getTextContent();out.push(tc.items.map(function(i){return i.str}).join(" "))}
+  return out.join(" ").replace(/\u00a0/g," ").replace(/\s+/g," ").replace(/([A-Za-z0-9])\s+-\s+(?=[A-Za-z0-9])/g,"$1-").replace(/([A-Za-z0-9])-\s+(?=[A-Za-z0-9])/g,"$1-");
+}
+function money2(s){return s==null?null:parseFloat(String(s).replace(/,/g,""))}
+/* Reads line items from a PI or PO PDF: line number, part number, quantity, unit price, line total. */
+function parseDocLines(t){
+  var rows=[],pos=0,n=1,skuRe="([A-Z]{1,6}-[A-Za-z0-9_\\-]+)";
+  var amountRes=[
+    /(\d[\d,]*)(?:\.00)?\s+ea\s+[\d,.]+\s+ea\s+(?:USD|US\$|\$)\s?([\d,]+\.\d{2,4})\s+([\d,]+\.\d\d)/y,
+    /(\d[\d,]*)\s+(?:(\d[\d,]*)\s+)?(?:USD|US\$|\$)\s?([\d,]+\.\d{2,4})\s+(?:USD|US\$|\$)\s?([\d,]+\.\d\d)/y
+  ];
+  while(n<1000){
+    var m=new RegExp("(?:^|[^\\d.,$×x/])"+n+"\\s+"+skuRe,"g");m.lastIndex=pos;var mm=m.exec(t);if(!mm)break;
+    var after=mm.index+mm[0].length,best=null;
+    var nextLine=new RegExp("(?:^|[^\\d.,$×x/])"+(n+1)+"\\s+[A-Z]{1,6}-","g");nextLine.lastIndex=after;var nl=nextLine.exec(t);var limit=nl?nl.index:t.length;
+    amountRes.forEach(function(re){var g=new RegExp(re.source,"g");g.lastIndex=after;var a=g.exec(t);if(a&&a.index<limit&&(!best||a.index<best.index))best=a});
+    if(!best)break;
+    var sku=mm[1].replace(/--+/g,"-").replace(/-$/,"");
+    var desc=t.slice(after,best.index).replace(/\*[^*]*\*/g," ").replace(/\b\d{2}\/\d{2}\/\d{2,4}\b/g," ").replace(/\s+/g," ").trim();
+    var q,pr,tot;
+    if(best.length===4){q=money2(best[1]);pr=money2(best[2]);tot=money2(best[3])}
+    else{pr=money2(best[3]);tot=money2(best[4]);var c1=money2(best[1]),c2=best[2]!=null?money2(best[2]):null;
+      var fits=function(x){return x!=null&&Math.abs(x*pr-tot)<0.02};
+      q=c2!=null&&fits(c2)&&!fits(c1)?c2:fits(c1)?c1:(c2!=null?c2:c1)}
+    rows.push({line_no:n,sku:sku,raw_sku:mm[1],description:desc,qty:q,unit_price:pr,total:tot});
+    pos=best.index+best[0].length;n++;
+  }
+  return rows;
+}
+function parseDocHeader(t){
+  var h={};
+  var m=t.match(/PO\s*Number\s*:?\s*([A-Z0-9][A-Z0-9\-\/]{3,})/i);if(m)h.ref=m[1];
+  m=t.match(/Purchase Order\s+(PO\d+)/i);if(m)h.poNumber=m[1];
+  m=t.match(/Total Amount\s*:?\s*(?:US\$|USD|\$)\s?([\d,]+\.?\d*)/i);if(m)h.total=money2(m[1]);
+  if(h.total==null){m=t.match(/TOTAL\s+USD\s+([\d,]+\.\d\d)/);if(m)h.total=money2(m[1])}
+  m=t.match(/deposit\s+(?:US\$|USD|\$)\s?([\d,]+\.\d\d)/i);if(m)h.deposit=money2(m[1]);
+  m=t.match(/balance\s*(?:payment)?\s+(?:US\$|USD|\$)\s?([\d,]+\.\d\d)/i);if(m)h.balance=money2(m[1]);
+  m=t.match(/Payment Terms\s*:?\s*([^*]+)/i);if(m)h.terms=m[1].trim();
+  m=t.match(/(\d{1,2}(?:\.\d+)?)\s*%\s*(?:\(\s*(?:US\$|USD|\$)?[\d,.]+\s*\)\s*)?(?:deposit|down\s*payment)/i);if(m)h.depositPct=parseFloat(m[1]);
+  m=t.match(/Order Date\s*:?\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);if(m){var y=m[3].length===2?"20"+m[3]:m[3];h.date=y+"-"+m[1].padStart(2,"0")+"-"+m[2].padStart(2,"0")}
+  m=t.match(/From\s*:?\s*([A-Z][A-Z0-9 .,&]+?(?:LIMITED|LTD|CO\.?|CORP\.?))/);if(m)h.from=m[1].trim();
+  var notes=[];(t.match(/\*\s*[^*]{6,160}/g)||[]).forEach(function(x){x=x.replace(/^\*\s*/,"").trim();if(/allowance|container|ship|payment terms/i.test(x))notes.push(x)});h.notes=notes;
+  return h;
+}
+/* read a PO or PI from Excel or PDF into {meta, rows, header} */
+async function readOrderDoc(f){
+  var buf=await readBuf(f);
+  if(/\.pdf$/i.test(f.name)){
+    var t=await readPdfText(buf),rows=parseDocLines(t),hd=parseDocHeader(t);
+    if(!rows.length)throw new Error("No item lines found in "+f.name+". If it's a scanned image rather than a text PDF, use the Excel version.");
+    return {rows:rows,header:hd,meta:{poNumber:hd.poNumber||null,poDate:hd.date||null,supplier:null,currency:"USD",notes:hd.notes||[],markets:""}};
+  }
+  var p=parseExcel(buf);p.header={};return p;
+}
 async function importPI(o){
-  var f=await pickFile(".xlsx,.xls,.csv");if(!f)return;var p;
-  try{p=parseExcel(await readBuf(f))}catch(e){toast(e.message,5000);return}
-  var L=orderLines(o.id),upd=[],extra=[],used={};
-  p.rows.forEach(function(x){var m=L.find(function(l){return !used[l.id]&&normSku(l.sku)===normSku(x.sku)});
-    if(m){used[m.id]=1;upd.push(Object.assign({},m,{pi_sku:x.sku,pi_qty:x.qty,pi_price:x.unit_price}))}
-    else extra.push(blank("sc_lines",{order_id:o.id,line_no:x.line_no,sku:x.sku,description:x.description,pi_sku:x.sku,pi_qty:x.qty,pi_price:x.unit_price}))});
-  var ok=await openDialog("Import PI lines",'<p style="margin:0">'+plural(upd.length,"line")+' matched the PO by SKU.'+(extra.length?' '+plural(extra.length,"line")+' on the PI aren\'t on the PO and will be added as PI-only lines.':'')+(L.length-upd.length?' '+plural(L.length-upd.length,"PO line")+' aren\'t on this PI.':'')+'</p>',"Import");
-  if(!ok)return;await api.put("sc_lines",upd.concat(extra));await uploadOrderFiles(o,[f],"pi",true);await reload();toast("PI lines imported");
+  var f=await pickFile(".pdf,.xlsx,.xls,.csv");if(!f)return;var p;
+  try{p=await readOrderDoc(f)}catch(e){await openDialog("Couldn't read the PI",'<p style="margin:0">'+esc(e.message)+'</p>',null);return}
+  var L=orderLines(o.id),used={},upd=[],extra=[],changes=[],cur=o.currency||"USD",hadPI=L.some(function(l){return l.pi_qty!=null||l.pi_price!=null});
+  p.rows.forEach(function(x){
+    var m=L.find(function(l){return !used[l.id]&&normSku(l.sku)===normSku(x.sku)});
+    if(!m&&x.line_no!=null)m=L.find(function(l){return !used[l.id]&&+l.line_no===+x.line_no&&!p.rows.some(function(y){return y!==x&&normSku(y.sku)===normSku(l.sku)})});
+    if(m){used[m.id]=1;
+      if(hadPI&&(m.pi_price!=null||m.pi_qty!=null)){
+        if(m.pi_price!=null&&x.unit_price!=null&&Math.abs(m.pi_price-x.unit_price)>0.0049)changes.push({l:m,t:"price "+money(m.pi_price,cur)+" → "+money(x.unit_price,cur),d:r2((x.qty||0)*(x.unit_price-m.pi_price))});
+        if(m.pi_qty!=null&&x.qty!=null&&+m.pi_qty!==+x.qty)changes.push({l:m,t:"qty "+qty(m.pi_qty)+" → "+qty(x.qty),d:r2((x.qty-m.pi_qty)*(x.unit_price||0))});
+        if(m.pi_sku&&normSku(m.pi_sku)!==normSku(x.sku))changes.push({l:m,t:"part number "+m.pi_sku+" → "+x.sku,d:0});
+      }
+      upd.push(Object.assign({},m,{pi_sku:x.sku,pi_qty:x.qty,pi_price:x.unit_price}));
+    } else extra.push(blank("sc_lines",{order_id:o.id,line_no:x.line_no,sku:x.sku,description:x.description,pi_sku:x.sku,pi_qty:x.qty,pi_price:x.unit_price}));
+  });
+  var missing=L.filter(function(l){return !used[l.id]&&+l.qty>0});
+  var hd=p.header||{},lineSum=r2(p.rows.reduce(function(s,x){return s+(x.qty||0)*(x.unit_price||0)},0));
+  var hdrRows=[["PI number",o.pi_number,hd.ref],["Total",o.pi_total!=null?money(o.pi_total,cur):"",hd.total!=null?money(hd.total,cur):""],["Deposit",o.pi_deposit!=null?money(o.pi_deposit,cur):"",hd.deposit!=null?money(hd.deposit,cur):""],
+    ["Deposit %",o.deposit_pct!=null?o.deposit_pct+"%":"",hd.depositPct!=null?hd.depositPct+"%":""],["Payment terms",o.pi_terms,hd.terms]].filter(function(r){return r[2]});
+  var totalDelta=hadPI?r2(changes.reduce(function(s,c){return s+(c.d||0)},0)):0;
+  var body='<p style="margin:0">Read <strong>'+plural(p.rows.length,"line")+'</strong> from '+esc(f.name)+': '+qty(p.rows.reduce(function(s,x){return s+(x.qty||0)},0))+' pcs, lines add up to <strong>'+money(lineSum,cur)+'</strong>'+(hd.total!=null&&Math.abs(hd.total-lineSum)>0.009?' <span style="color:var(--danger)">(the PI states '+money(hd.total,cur)+')</span>':'')+'.</p>'+
+    '<p class="small" style="margin:0">'+plural(upd.length,"line")+' matched the PO.'+(extra.length?' <span style="color:var(--danger)">'+plural(extra.length,"line")+' only on the PI.</span>':'')+(missing.length?' <span style="color:var(--danger)">'+plural(missing.length,"PO line")+' missing from the PI.</span>':'')+'</p>'+
+    (hdrRows.length?'<div class="tablewrap"><table><thead><tr><th></th><th>Now</th><th>From this PI</th></tr></thead><tbody>'+hdrRows.map(function(r){var ch=String(r[1]||"")!==String(r[2]);return '<tr><td class="small muted">'+r[0]+'</td><td class="small">'+esc(r[1]||"–")+'</td><td class="small"'+(ch&&r[1]?' style="font-weight:700"':'')+'>'+esc(r[2])+'</td></tr>'}).join("")+'</tbody></table></div>':'')+
+    (hadPI?(changes.length?'<div><div class="small" style="font-weight:700;margin-bottom:4px">'+plural(changes.length,"change")+' from the previous PI'+(totalDelta?' ('+(totalDelta>0?"+":"")+money(totalDelta,cur)+')':'')+'</div><div class="tablewrap" style="max-height:220px;overflow:auto"><table><tbody>'+changes.map(function(c){return '<tr><td class="small muted">Line '+esc(c.l.line_no)+'</td><td class="mono">'+esc(c.l.sku)+'</td><td class="small">'+esc(c.t)+'</td><td class="small num">'+(c.d?(c.d>0?"+":"")+money(c.d,cur):"")+'</td></tr>'}).join("")+'</tbody></table></div></div>':'<p class="small" style="margin:0"><span class="tag ok">No line changes</span> against the previous PI.</p>'):'')+
+    '<p class="small muted" style="margin:0">Importing updates the PI columns and PI details, attaches the file under Files &gt; PI, and runs the PI check again.</p>';
+  var ok=await openDialog(hadPI?"Update the PI":"Import the PI",body,"Import");if(!ok)return;
+  await api.put("sc_lines",upd.concat(extra));
+  var c=Object.assign({},o,{updated_at:new Date().toISOString()});
+  if(hd.ref)c.pi_number=hd.ref;if(hd.total!=null)c.pi_total=hd.total;if(hd.deposit!=null)c.pi_deposit=hd.deposit;if(hd.depositPct!=null)c.deposit_pct=hd.depositPct;if(hd.terms)c.pi_terms=[hd.terms].concat((hd.notes||[]).filter(function(n){return !/payment terms/i.test(n)})).join(" ");
+  if(!c.pi_date)c.pi_date=hd.date||todayISO();
+  var note=(hadPI?"PI updated":"PI imported")+" from "+f.name+(changes.length?" ("+plural(changes.length,"change")+")":"");
+  if(statusIdx(o.status)<2){c.status="pi_received"}
+  c.status_log=(o.status_log||[]).concat([{status:c.status,at:new Date().toISOString(),note:note}]);
+  await api.put("sc_orders",c);await uploadOrderFiles(o,[f],"pi",true);await reload();toast(note,4000);
 }
 
 /* ---------- files ---------- */
