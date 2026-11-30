@@ -150,7 +150,7 @@ body.locked .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 30 Nov, 19:50</span>
+      <span class="small" style="opacity:.7">Version 30 Nov, 20:10</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -527,12 +527,12 @@ function viewItems(){
       g.items.forEach(function(i){var ss=libSpecs(i);if(!ss.length)ss=[null];ss.forEach(function(sp){var k=sp?sp.file_path:"none";if(!buckets[k]){buckets[k]={key:gk+"||"+k,spec:sp,items:[]};order.push(k)}buckets[k].items.push(i)})});
       order.sort(function(a,b){return (a==="none")-(b==="none")||String(buckets[a].spec.file_name).localeCompare(String(buckets[b].spec.file_name))});
       var famOpen=openAll||ui.libGaps||ui.famOpen[gk];
-      return '<tr class="grp" data-toggle-fam="'+esc(gk)+'"><td><input type="checkbox" data-sel-group="'+esc(gk)+'"'+(allSel?' checked':'')+' aria-label="Select all in '+esc(g.family)+'"></td><td colspan="3"><span class="caret">'+(famOpen?'▾':'▸')+'</span> <strong>'+esc(g.family)+'</strong> <span class="small muted">'+plural(order.length,"spec sheet")+'</span> <span class="muted small">'+esc(g.brand)+', '+plural(g.items.length,"item")+'</span></td><td colspan="2" class="actions"><span class="tag '+(n===g.items.length?"ok":n?"info":"warn")+'">'+n+' of '+g.items.length+' have specs</span>'+(function(){var gp=g.items.filter(function(i){return itemGaps(i).length}).length;return gp?' <span class="tag bad">'+gp+' missing details</span>':''})()+(n?' <button class="iconbtn" type="button" data-zip-group="'+esc(gk)+'">Download family</button>':'')+'</td></tr>'+
+      return '<tr class="grp" data-toggle-fam="'+esc(gk)+'"><td><input type="checkbox" data-sel-group="'+esc(gk)+'"'+(allSel?' checked':'')+' aria-label="Select all in '+esc(g.family)+'"></td><td colspan="3"><span class="caret">'+(famOpen?'▾':'▸')+'</span> <strong>'+esc(g.family)+'</strong> <span class="small muted">'+plural(order.length,"spec sheet")+'</span> <span class="muted small">'+esc(g.brand)+', '+plural(g.items.length,"item")+'</span></td><td colspan="2" class="actions"><span class="tag '+(n===g.items.length?"ok":n?"info":"warn")+'">'+n+' of '+g.items.length+' have specs</span>'+(function(){var gp=g.items.filter(function(i){return itemGaps(i).length}).length;return gp?' <span class="tag bad">'+gp+' missing details</span>':''})()+(n?' <button class="iconbtn" type="button" data-zip-group="'+esc(gk)+'">Download family</button>':'')+' <button class="iconbtn del" type="button" data-del-family="'+esc(gk)+'">Delete family</button></td></tr>'+
         (!famOpen?'':order.map(function(k){var b=buckets[k],open=openAll||ui.open[b.key],sp=b.spec;
           var head='<tr class="bucket" data-toggle="'+esc(b.key)+'"><td></td><td colspan="3" style="padding-left:30px"><span class="caret">'+(open?'▾':'▸')+'</span> '+
             (sp?'<strong>'+esc(sp.file_name)+'</strong> <span class="tag ok">v'+sp.version+'</span> '+supTag(sp.supplier)+(sheetIssues(sp).length?' <button class="tag warn" type="button" style="border:0;cursor:pointer" data-gaps-file="'+esc(sp.file_path)+'" title="See what\'s missing">Sheet: '+sheetIssues(sp).length+' missing</button>':'')+' <span class="small muted">'+dateLabel(sp.created_at)+', '+plural(b.items.length,"item")+'</span>'
                :'<strong>No spec sheet yet</strong> <span class="tag warn">'+plural(b.items.length,"item")+'</span>')+'</td>'+
-            '<td colspan="2" class="actions">'+(sp?(specIssues(sp).length||S.specs.some(function(s){return s.file_path===sp.file_path&&rowIssues(s).length})?'<button class="iconbtn" type="button" data-gaps-file="'+esc(sp.file_path)+'">What\'s missing</button>':'')+'<button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'">Open</button><button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button>':'')+'</td></tr>';
+            '<td colspan="2" class="actions">'+(sp?(specIssues(sp).length||S.specs.some(function(s){return s.file_path===sp.file_path&&rowIssues(s).length})?'<button class="iconbtn" type="button" data-gaps-file="'+esc(sp.file_path)+'">What\'s missing</button>':'')+'<button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'">Open</button><button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button>':'')+'<button class="iconbtn del" type="button" data-del-bucket="'+esc(b.key)+'">Delete</button></td></tr>';
           if(!open)return head;
           return head+b.items.map(function(i){var nv=specsFor(i.id).length;
             return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:58px">'+esc(i.sku)+(itemGaps(i).length?' <button class="tag bad" type="button" style="font-family:var(--font);border:0;cursor:pointer" data-gaps-file="'+esc(libSpec(i).file_path)+'" title="See what\'s missing">'+itemGaps(i).length+' missing</button>':'')+(i.supplier?'<div class="small muted" style="font-family:var(--font)">'+esc(knownName(i.supplier))+'</div>':'')+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td class="num">'+(i.unit_price?money(i.unit_price):'–')+'</td>'+
@@ -554,10 +554,13 @@ function bindItems(){
   $$("[data-sel]").forEach(function(c){c.addEventListener("change",function(){ui.sel[c.dataset.sel]=c.checked;render()})});
   $$("[data-sel-group]").forEach(function(c){c.addEventListener("change",function(){var g=libraryGroups(libraryList()).find(function(x){return x.brand+"||"+x.family===c.dataset.selGroup});if(g)g.items.forEach(function(i){ui.sel[i.id]=c.checked});render()})});
 }
-async function deleteItems(ids){
+function familyItems(gk){var g=libraryGroups(libraryList()).find(function(x){return x.brand+"||"+x.family===gk});return g?g.items:[]}
+function bucketItems(key){var parts=key.split("||"),gk=parts[0]+"||"+parts[1],path=parts.slice(2).join("||");
+  return familyItems(gk).filter(function(i){var ss=libSpecs(i);return path==="none"?!ss.length:ss.some(function(s){return s.file_path===path})})}
+async function deleteItems(ids,what){
   ids=uniq(ids);var items=S.items.filter(function(i){return ids.indexOf(i.id)>=0});if(!items.length)return;
   var onOrders=items.filter(function(i){return S.lines.some(function(l){return normSku(l.sku)===normSku(i.sku)})}).length;
-  var ok=await openDialog("Delete "+(items.length===1?items[0].sku:plural(items.length,"item"))+" from the library?",
+  var ok=await openDialog("Delete "+(what?what+" ("+plural(items.length,"item")+")":items.length===1?items[0].sku:plural(items.length,"item"))+" from the library?",
     '<p style="margin:0">'+(items.length>1?'<span class="small mono">'+esc(items.slice(0,10).map(function(i){return i.sku}).join(", "))+(items.length>10?" and "+(items.length-10)+" more":"")+'</span><br>':'')+'Their spec sheet links are removed too; a spec file is deleted only when no other item uses it.</p>'+
     (onOrders?'<p class="small" style="margin:0">'+plural(onOrders,"of these SKUs is","of these SKUs are")+' on orders. The orders stay as they are and will show "Spec sheet missing" for '+(onOrders===1?"it":"them")+'.</p>':''),"Delete",true);
   if(!ok)return;
@@ -1310,6 +1313,9 @@ async function loadSeed(){
 document.addEventListener("click",function(ev){
   var dor=ev.target.closest("[data-del-order]");if(dor){var od=S.orders.find(function(x){return x.id===dor.dataset.delOrder});if(od)deleteOrder(od);return}
   var tr=ev.target.closest("tr[data-open]");if(tr){go("order-"+tr.dataset.open);return}
+  var dfm=ev.target.closest("[data-del-family]");if(dfm){var fk=dfm.dataset.delFamily;deleteItems(familyItems(fk).map(function(i){return i.id}),'family "'+fk.split("||")[1]+'"');return}
+  var dbk=ev.target.closest("[data-del-bucket]");if(dbk){var bk=dbk.dataset.delBucket,bp=bk.split("||").slice(2).join("||"),bs=S.specs.find(function(s){return s.file_path===bp});
+    deleteItems(bucketItems(bk).map(function(i){return i.id}),bs?'"'+bs.file_name+'"':"items without a spec sheet");return}
   var gb=ev.target.closest("[data-gaps-file]");if(gb){ev.stopPropagation();showGaps(gb.dataset.gapsFile);return}
   var tf=ev.target.closest("tr[data-toggle-fam]");if(tf&&!ev.target.closest("button,label,input")){ui.famOpen[tf.dataset.toggleFam]=!ui.famOpen[tf.dataset.toggleFam];render();return}
   var tg=ev.target.closest("tr[data-toggle]");if(tg&&!ev.target.closest("button,label,input")){ui.open[tg.dataset.toggle]=!ui.open[tg.dataset.toggle];render();return}
