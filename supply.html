@@ -150,7 +150,7 @@ body.locked .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 30 Nov, 20:40</span>
+      <span class="small" style="opacity:.7">Version 30 Nov, 21:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -301,8 +301,7 @@ function digitsKey(n){return String(r2(n).toFixed(2)).replace(/\D/g,"").split(""
 /* order-level PI check: plain-language issues */
 function piCheck(o){
   var L=orderLines(o.id),out=[];o.__hasPI=hasPI(o,L);
-  if(!o.__hasPI){var cur0=o.currency||"USD";L.forEach(function(l){var s=lineSpec(l);var r=s?specRowData(s.spec):null;var sc=r?num(r.cost):null;var pp=+l.unit_price||0;
-    if(sc!=null&&pp&&Math.abs(sc-pp)>0.0049)out.push({lvl:"warn",t:"Line "+(l.line_no||"?")+" "+l.sku+": spec sheet cost "+money(sc,cur0)+", PO price "+money(pp,cur0)+"."})});return out}
+  if(!o.__hasPI)return out;
   var cur=o.currency||"USD",t=totals(o);
   L.forEach(function(l){var fl=lineFlags(l,o);
     fl.forEach(function(f){var who="Line "+(l.line_no||"?")+" "+(l.sku||l.pi_sku||"");
@@ -313,8 +312,6 @@ function piCheck(o){
       if(f.k==="price"){var d=r2(((+l.pi_qty||+l.qty||0))*(l.pi_price-l.unit_price));out.push({lvl:"bad",t:who+": PI price "+money(l.pi_price,cur)+", PO "+money(l.unit_price,cur)+" ("+(d>0?"+":"")+money(d,cur)+" on this line)."})}
     });
   });
-  L.forEach(function(l){var s=lineSpec(l);var r=s?specRowData(s.spec):null;var sc=r?num(r.cost):null;var pp=+l.unit_price||0;
-    if(sc!=null&&pp&&Math.abs(sc-pp)>0.0049)out.push({lvl:"warn",t:"Line "+(l.line_no||"?")+" "+l.sku+": spec sheet cost "+money(sc,cur)+", PO price "+money(pp,cur)+"."})});
   var priced=L.filter(function(l){return lineFlags(l,o).some(function(f){return f.k==="priced"})});
   if(priced.length){var sumP=r2(priced.reduce(function(s,l){return s+(+l.pi_qty||+l.qty||0)*(+l.pi_price||0)},0));
     out.push({lvl:"info",t:plural(priced.length,"line")+" had no price on the PO; the PI prices them at "+money(sumP,cur)+" in total. Check these prices.",act:'<button class="btn small" type="button" data-act="use-pi-prices">Use the PI prices on the PO ('+priced.length+')</button>'})}
@@ -521,7 +518,7 @@ function viewItems(){
   var groups=libraryGroups(list);
   h+='<div class="toolbar" style="margin:-6px 0 8px"><button class="iconbtn" type="button" data-act="lib-expand">Expand all</button><button class="iconbtn" type="button" data-act="lib-collapse">Collapse all</button></div>';
   var openAll=!!ui.itemQuery.trim();
-  h+='<div class="tablewrap"><table><thead><tr><th style="width:28px"></th><th>Spec sheet / SKU</th><th>Description</th><th>ASIN / FNSKU</th><th class="num">Last price</th><th></th></tr></thead><tbody>'+
+  h+='<div class="tablewrap"><table><thead><tr><th style="width:28px"></th><th>Spec sheet / SKU</th><th>Description</th><th>ASIN / FNSKU</th><th></th><th></th></tr></thead><tbody>'+
     groups.map(function(g){var n=g.items.filter(function(i){return libSpec(i)}).length,allSel=g.items.every(function(i){return ui.sel[i.id]}),gk=g.brand+"||"+g.family;
       var buckets={},order=[];
       g.items.forEach(function(i){var ss=libSpecs(i);if(!ss.length)ss=[null];ss.forEach(function(sp){var k=sp?sp.file_path:"none";if(!buckets[k]){buckets[k]={key:gk+"||"+k,spec:sp,items:[]};order.push(k)}buckets[k].items.push(i)})});
@@ -535,7 +532,7 @@ function viewItems(){
             '<td colspan="2" class="actions">'+(sp?(specIssues(sp).length||S.specs.some(function(s){return s.file_path===sp.file_path&&rowIssues(s).length})?'<button class="iconbtn" type="button" data-gaps-file="'+esc(sp.file_path)+'">What\'s missing</button>':'')+'<button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'">Open</button><button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button>':'')+'<button class="iconbtn del" type="button" data-del-bucket="'+esc(b.key)+'">Delete</button></td></tr>';
           if(!open)return head;
           return head+b.items.map(function(i){var nv=specsFor(i.id).length;
-            return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:58px">'+esc(i.sku)+(itemGaps(i).length?' <button class="tag bad" type="button" style="font-family:var(--font);border:0;cursor:pointer" data-gaps-file="'+esc(libSpec(i).file_path)+'" title="See what\'s missing">'+itemGaps(i).length+' missing</button>':'')+(i.supplier?'<div class="small muted" style="font-family:var(--font)">'+esc(knownName(i.supplier))+'</div>':'')+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td class="num">'+(i.unit_price?money(i.unit_price):'–')+'</td>'+
+            return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:58px">'+esc(i.sku)+(itemGaps(i).length?' <button class="tag bad" type="button" style="font-family:var(--font);border:0;cursor:pointer" data-gaps-file="'+esc(libSpec(i).file_path)+'" title="See what\'s missing">'+itemGaps(i).length+' missing</button>':'')+(i.supplier?'<div class="small muted" style="font-family:var(--font)">'+esc(knownName(i.supplier))+'</div>':'')+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td></td>'+
               '<td class="actions">'+(nv>1?'<button class="iconbtn" type="button" data-versions="'+i.id+'">'+nv+' versions</button>':'')+'<label class="iconbtn" style="cursor:pointer">Upload<input type="file" hidden data-spec-for="'+i.id+'"></label><button class="iconbtn" type="button" data-edit-item="'+i.id+'">Edit</button><button class="iconbtn del" type="button" data-del-item="'+i.id+'">Delete</button></td></tr>'}).join("");
         }).join(""))}).join("")+
     '</tbody></table></div><p class="small muted">Click a product type to see its spec sheets, then a spec sheet to see its SKUs.</p>';
@@ -670,7 +667,7 @@ function readLineForm(fd,l,o){
   l.required_delivery=fv(fd,"required_delivery")||null;l.pi_sku=fv(fd,"pi_sku")||null;l.pi_qty=num(fv(fd,"pi_qty"));l.pi_price=num(fv(fd,"pi_price"));l.note=fv(fd,"note")||null;
   var sp={},any=false,tot=0;Array.from(fd.keys()).forEach(function(k){if(k.indexOf("split_")===0){var v=num(fv(fd,k));if(v!=null){sp[k.slice(6)]=v;tot+=v;any=true}}});
   l.qty_split=any?sp:null;l.qty=num(fv(fd,"qty"));if(l.qty==null&&any)l.qty=tot;
-  var it=itemBySku(l.sku);if(it){l.description=l.description||it.description;l.asin=l.asin||it.asin;l.fnsku=l.fnsku||it.fnsku;l.family=l.family||it.family;if(l.unit_price==null)l.unit_price=it.unit_price}
+  var it=itemBySku(l.sku);if(it){l.description=l.description||it.description;l.asin=l.asin||it.asin;l.fnsku=l.fnsku||it.fnsku;l.family=l.family||it.family}
   return l;
 }
 function editLine(o,id){
@@ -947,7 +944,6 @@ function pickItems(fileName,preset,famHint,supHint){
 var SPEC_ROW_FIELDS=[
   ["product","Product name",/^product(\s*name)?$/],
   ["fnsku","Barcode / FNSKU",/fnsku|barcode/],
-  ["cost","Unit cost (US$)",/unit\s*(cost|price)/],
   ["productDims","Product dimensions",/^product\s*dimensions/],
   ["netWeight","Net weight (kg)",/^net+\s*weight/],
   ["packedDims","Packed dimensions",/^packed\s*product\s*dimensions/],
@@ -957,7 +953,7 @@ var SPEC_ROW_FIELDS=[
   ["masterWeight","Master carton weight (kg)",/^master\s*(carton\s*)?weight/],
   ["comments","Comments",/^comments?$/]
 ];
-var SPEC_REQUIRED_ROW=["product","fnsku","cost","productDims","netWeight","packedDims","packedWeight","units","masterDims","masterWeight"];
+var SPEC_REQUIRED_ROW=["product","fnsku","productDims","netWeight","packedDims","packedWeight","units","masterDims","masterWeight"];
 var SPEC_LABELS=[["manual","User manual",/^user\s*manual(\s*p\/?n)?$/],["warranty","Warranty",/^warranty/],["packingType","Packing type",/^packing\s*type/],
   ["packing1","Packing material",/^packing\s*material\s*i$/],["packing2","Packing material ii",/^packing\s*material\s*ii$/],["packing3","Packing material iii",/^packing\s*material\s*iii$/],
   ["info","Additional info",/^additional\s*info/],["origin","Country of origin",/^country\s*of\s*origin/],["leadTime","Lead time (days)",/^lead\s*time/],["moq","MOQ",/^moq$/],["hs","HS code",/^hs\s*code/]];
@@ -1025,7 +1021,7 @@ async function scanSpecFile(file){
   for(var sn of wb.SheetNames){var ws=wb.Sheets[sn];var off=ws["!ref"]?XLSX.utils.decode_range(ws["!ref"]).s:{r:0,c:0};
     var A=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:null,blankrows:true});var p=parseSpecSheet(A,off);
     if(p&&p.rows.length){out.spec=p;var seen={};p.rows.forEach(function(r){var k=normSku(r.sku);if(seen[k])return;seen[k]=1;
-      out.rows.push({sku:r.sku,name:r.product,fnsku:r.fnsku||null,barcode:r.barcode||null,price:num(r.cost),master_qty:num(r.units)!=null?Math.round(num(r.units)):null,item:itemBySku(r.sku)||null,specRow:r})});return out}}
+      out.rows.push({sku:r.sku,name:r.product,fnsku:r.fnsku||null,barcode:r.barcode||null,price:null,master_qty:num(r.units)!=null?Math.round(num(r.units)):null,item:itemBySku(r.sku)||null,specRow:r})});return out}}
   var seen2={};wb.SheetNames.forEach(function(sn){XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:false,defval:null}).forEach(function(r){(r||[]).forEach(function(x){var it=itemBySku(x);if(it&&!seen2[it.id]){seen2[it.id]=1;out.rows.push({sku:it.sku,name:it.description,item:it})}})})});
   return out;
 }
@@ -1103,7 +1099,7 @@ async function bulkSpecsRun(files,setStage){
     return '<div class="panel" style="margin:0;padding:12px'+(p.nBad?';border-color:var(--danger)':'')+'"><div class="small" style="font-weight:700">'+(p.folder?'<span class="muted">'+esc(p.folder)+' / </span>':'')+esc(p.f.name)+'</div>'+
       (sh?'<div class="small muted" style="margin:2px 0 6px">'+esc([sh.factory.name?"Factory: "+sh.factory.name:"",sh.version?"Version "+sh.version:"",sh.updatedBy||sh.updatedOn?"Updated by "+[sh.updatedBy,sh.updatedOn].filter(Boolean).join(", "):"",sh.manual?"Manual "+sh.manual:"",sh.hs?"HS "+sh.hs:""].filter(Boolean).join("  |  "))+'</div>':'')+
       (p.sheetIssues.length?'<div class="small" style="color:var(--warn);margin-bottom:6px"><strong>Sheet:</strong> '+esc(p.sheetIssues.join("; "))+'</div>':'')+
-      '<table><tbody>'+p.rows.map(function(r,ri){var sr=r.specRow||{};return '<tr'+(r.unchanged?' style="opacity:.6"':'')+'><td style="width:24px"><input type="checkbox" name="use_'+pi+'_'+ri+'"'+(r.unchanged?'':' checked')+'></td><td class="mono" style="white-space:nowrap">'+esc(r.sku)+'</td><td class="small">'+esc(r.name||"")+'</td><td class="small num">'+(sr.cost?esc(sr.cost):'')+'</td>'+
+      '<table><tbody>'+p.rows.map(function(r,ri){var sr=r.specRow||{};return '<tr'+(r.unchanged?' style="opacity:.6"':'')+'><td style="width:24px"><input type="checkbox" name="use_'+pi+'_'+ri+'"'+(r.unchanged?'':' checked')+'></td><td class="mono" style="white-space:nowrap">'+esc(r.sku)+'</td><td class="small">'+esc(r.name||"")+'</td>'+
         '<td>'+(r.issues.length?'<span class="small" style="color:var(--danger)">'+esc(r.issues.join("; "))+'</span>':'<span class="tag ok">Complete</span>')+'</td><td>'+(r.unchanged?'<span class="tag off" title="This exact file is already uploaded, so nothing new would be saved">Unchanged, v'+r.unchanged.version+'</span>':r.item?'<span class="tag off">In library</span>':'<span class="tag info">New</span>')+'</td></tr>'}).join("")+'</tbody></table>'+
       '<div class="toolbar" style="margin:10px 0 0"><label class="field">Supplier<input name="sup_'+pi+'" list="supL2" value="'+esc(p.sup)+'" placeholder="All suppliers" style="width:170px"></label><label class="field grow">Family<input name="family_'+pi+'" value="'+esc(p.family)+'" list="famList2"></label>'+(nNew?'<label class="field">Brand for new items<select name="brand_'+pi+'">'+BRANDS.map(function(b){return '<option'+(p.brand0===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label>':'')+'</div></div>';
   }).join("")+'<datalist id="supL2">'+supOptions()+'</datalist><datalist id="famList2">'+fams.map(function(f){return '<option value="'+esc(f)+'">'}).join("")+'</datalist>'+
@@ -1121,7 +1117,7 @@ async function bulkSpecsRun(files,setStage){
   var now=new Date().toISOString(),newItems=[],fills=[],newByKey={};
   todo.forEach(function(p){p.rows.forEach(function(r){
     if(!r.item&&newByKey[normSku(r.sku)]){r.item=newByKey[normSku(r.sku)];return}
-    if(!r.item){r.item=blank("sc_items",{brand:p.brand||"Yankee",sku:r.sku,description:r.name,family:p.family,fnsku:r.fnsku,barcode:r.barcode,unit_price:r.price,master_qty:r.master_qty,supplier:p.sup||null});newItems.push(r.item);newByKey[normSku(r.sku)]=r.item}
+    if(!r.item){r.item=blank("sc_items",{brand:p.brand||"Yankee",sku:r.sku,description:r.name,family:p.family,fnsku:r.fnsku,barcode:r.barcode,master_qty:r.master_qty,supplier:p.sup||null});newItems.push(r.item);newByKey[normSku(r.sku)]=r.item}
     else{var c=Object.assign({},r.item),ch=false;[["fnsku","fnsku"],["barcode","barcode"],["master_qty","master_qty"],["description","name"]].forEach(function(m){if(r[m[1]]!=null&&(c[m[0]]==null||c[m[0]]==="")){c[m[0]]=r[m[1]];ch=true}});
       if(p.family&&c.family!==p.family){c.family=p.family;ch=true}if(p.sup&&!c.supplier){c.supplier=p.sup;ch=true}
       if(ch){c.updated_at=now;var ex=fills.findIndex(function(x){return x.id===c.id});if(ex>=0)fills[ex]=Object.assign(fills[ex],c);else fills.push(c);r.item=c}}
@@ -1190,11 +1186,11 @@ function itemForm(i){
   return row(inputF("SKU","sku",i.sku,"text","required").replace('class="field"','class="field grow"'),'<label class="field">Brand<select name="brand">'+BRANDS.map(function(b){return '<option'+(i.brand===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label>')+
     inputF("Description","description",i.description)+row(inputF("Family","family",i.family),inputF("Main supplier","supplier",i.supplier,"text",'list="supL4"'))+'<datalist id="supL4">'+supOptions()+'</datalist>'+row(inputF("Color","color",i.color),inputF("Size","size",i.size))+
     row(inputF("ASIN","asin",i.asin),inputF("FNSKU","fnsku",i.fnsku),inputF("Barcode","barcode",i.barcode))+
-    row(inputF("Unit price","unit_price",i.unit_price,"number",'step="0.0001"'),inputF("Master carton qty","master_qty",i.master_qty,"number"),inputF("Inner carton qty","inner_qty",i.inner_qty,"number"))+
+    row(inputF("Master carton qty","master_qty",i.master_qty,"number"),inputF("Inner carton qty","inner_qty",i.inner_qty,"number"))+
     '<label class="field">Notes (QC points, packing, materials)<textarea name="notes" style="min-height:60px">'+esc(i.notes||"")+'</textarea></label>';
 }
 function readItemForm(fd,i){["sku","brand","description","family","supplier","color","size","asin","fnsku","barcode","notes"].forEach(function(k){i[k]=fv(fd,k)||null});
-  i.unit_price=num(fv(fd,"unit_price"));i.master_qty=num(fv(fd,"master_qty"));i.inner_qty=num(fv(fd,"inner_qty"));i.updated_at=new Date().toISOString();return i}
+  i.master_qty=num(fv(fd,"master_qty"));i.inner_qty=num(fv(fd,"inner_qty"));i.updated_at=new Date().toISOString();return i}
 function editItem(id){
   var i=id?Object.assign({},S.items.find(function(x){return x.id===id})):blank("sc_items",{brand:ui.brand||"Yankee"});
   var csp=id?libSpec(i):null;
