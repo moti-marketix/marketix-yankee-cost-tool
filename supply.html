@@ -146,7 +146,7 @@ body.locked .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 26 Nov, 16:40</span>
+      <span class="small" style="opacity:.7">Version 26 Nov, 17:20</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -472,8 +472,8 @@ function viewItems(){
   ui.sel=ui.sel||{};
   var fams=uniq(S.items.filter(function(i){return !ui.brand||i.brand===ui.brand}).map(famOf)).sort();
   if(ui.family&&fams.indexOf(ui.family)<0)ui.family="";
-  var h='<div class="head"><div><h1>Item library</h1><p class="lede">Every SKU with its spec sheet, grouped by brand and product family. Orders pull the right sheet from here by SKU.</p></div><div class="toolbar" style="margin:0"><label class="btn ghost" style="cursor:pointer">Bulk upload spec sheets<input type="file" id="bulkSpecs" multiple hidden></label><button class="btn" type="button" data-act="add-item">Add item</button></div></div>';
-  h+='<p class="small muted" style="margin-top:-10px">Bulk upload matches files to items by the SKU in the file name, e.g. <span class="mono">YPC-SR-24-MB spec.pdf</span>. A sheet for an item that already has one is saved as a new version; old versions are kept.</p>';
+  var h='<div class="head"><div><h1>Item library</h1><p class="lede">Every SKU with its spec sheet, grouped by brand and product family. Orders pull the right sheet from here by SKU.</p></div><div class="toolbar" style="margin:0"><label class="btn ghost" style="cursor:pointer">Bulk upload spec sheets<input type="file" id="bulkSpecs" multiple hidden accept=".pdf,.xlsx,.xlsm,.xls,.csv,.doc,.docx,.png,.jpg,.jpeg,.zip"></label><button class="btn" type="button" data-act="add-item">Add item</button></div></div>';
+  h+='<p class="small muted" style="margin-top:-10px">Bulk upload takes many files or a whole ZIP (e.g. a Google Drive folder download). SKUs are read from inside Excel sheets or from file names, and subfolder names become the family. A sheet for an item that already has one is saved as a new version.</p>';
   var list=libraryList(),withSpec=list.filter(function(i){return currentSpec(i)}).length;
   h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="itemQ" value="'+esc(ui.itemQuery)+'" placeholder="SKU, description, family"></label>'+
      '<label class="field">Brand<select id="fBrand2"><option value="">All brands</option>'+BRANDS.map(function(b){return '<option'+(ui.brand===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label>'+
@@ -764,13 +764,13 @@ function matchSku(fileName){
   return best;
 }
 /* choose which items a file covers */
-function pickItems(fileName,preset){
+function pickItems(fileName,preset,famHint){
   var chosen={};(preset||[]).forEach(function(i){chosen[i.id]=true});
   var list=S.items.slice().sort(function(a,b){return famOf(a).localeCompare(famOf(b))||String(a.sku).localeCompare(String(b.sku))});
   var body='<p class="small muted" style="margin:0">Tick every item this spec sheet covers. Search narrows the list, e.g. <span class="mono">SR-</span> or <span class="mono">Round</span>.</p>'+
     '<div class="toolbar" style="margin:0"><label class="field grow">Search<input type="search" id="pkQ" placeholder="SKU or description"></label><button class="btn small ghost" type="button" id="pkAll">Tick all shown</button><button class="iconbtn" type="button" id="pkNone">Untick all</button></div>'+
     '<div id="pkList" style="max-height:300px;overflow:auto;border:1px solid var(--rule);border-radius:6px"></div><p class="small" id="pkCount" style="margin:0"></p>'+
-    '<label class="field">Family for these items (leave empty to keep their current family)<input name="pkFamily" list="famList3" value="'+esc(guessFamily(fileName,[]))+'"></label><datalist id="famList3">'+uniq(S.items.map(function(i){return i.family})).filter(Boolean).sort().map(function(f){return '<option value="'+esc(f)+'">'}).join("")+'</datalist>';
+    '<label class="field">Family for these items (leave empty to keep their current family)<input name="pkFamily" list="famList3" value="'+esc(famHint||guessFamily(fileName,[]))+'"></label><datalist id="famList3">'+uniq(S.items.map(function(i){return i.family})).filter(Boolean).sort().map(function(f){return '<option value="'+esc(f)+'">'}).join("")+'</datalist>';
   return openDialog("Which items does "+fileName+" cover?",body,"Attach",false,function(form){
     var q=form.querySelector("#pkQ"),box=form.querySelector("#pkList");
     function shown(){var s=q.value.trim().toLowerCase();return list.filter(function(i){return !s||(i.sku+" "+(i.description||"")+" "+famOf(i)).toLowerCase().indexOf(s)>=0})}
@@ -822,16 +822,32 @@ function guessFamily(fileName,rows){
   for(var i=0;i<kw.length;i++)if(n.indexOf(kw[i][0])>=0)return kw[i][1];
   return "";
 }
+async function expandZips(files){
+  var out=[];
+  for(var f of files){
+    if(!/\.zip$/i.test(f.name)){out.push({f:f,folder:""});continue}
+    toast("Unzipping "+f.name+"…",60000);
+    var z;try{z=await JSZip.loadAsync(await readBuf(f))}catch(e){toast("Couldn't open "+f.name,5000);continue}
+    var names=Object.keys(z.files).filter(function(n){var e=z.files[n];return !e.dir&&!/(^|\/)(__MACOSX|\.)/.test(n)&&/\.(pdf|xlsx|xlsm|xls|csv|docx?|png|jpe?g)$/i.test(n)});
+    for(var n of names){var parts=n.split("/"),base=parts.pop(),folder=parts.length?parts[parts.length-1]:"";
+      var data=await z.files[n].async("uint8array");
+      out.push({f:new File([data],base,{type:/\.pdf$/i.test(base)?"application/pdf":""}),folder:folder});}
+  }
+  return out;
+}
 async function bulkSpecs(files){
   if(!files.length)return;
-  var plan=[];
-  for(var f of files){var scan=await scanSpecFile(f);var rows=scan.rows;
+  var entries=await expandZips(files);if(!entries.length){toast("No spec files found.");return}
+  var plan=[],k=0;
+  for(var en of entries){var f=en.f;k++;if(entries.length>5)toast("Reading "+k+" of "+entries.length+"…",60000);
+    var scan=await scanSpecFile(f);var rows=scan.rows;
     if(!rows.length){var byName=matchSku(f.name);if(byName)rows=[{sku:byName.sku,name:byName.description,item:byName,byName:true}]}
-    plan.push({f:f,rows:rows,family:guessFamily(f.name,rows)});}
+    var folderFam=en.folder&&!/spec/i.test(en.folder)?en.folder.trim():"";
+    plan.push({f:f,rows:rows,family:folderFam||guessFamily(f.name,rows),folder:en.folder});}
   var withRows=plan.filter(function(p){return p.rows.length}),noRows=plan.filter(function(p){return !p.rows.length});
   var fams=uniq(S.items.map(function(i){return i.family})).filter(Boolean).sort();
   var body=withRows.map(function(p,pi){var nNew=p.rows.filter(function(r){return !r.item}).length;
-    return '<div class="panel" style="margin:0;padding:12px"><div class="small" style="font-weight:700;margin-bottom:6px">'+esc(p.f.name)+'</div>'+
+    return '<div class="panel" style="margin:0;padding:12px"><div class="small" style="font-weight:700;margin-bottom:6px">'+(p.folder?'<span class="muted">'+esc(p.folder)+' / </span>':'')+esc(p.f.name)+'</div>'+
       '<table><tbody>'+p.rows.map(function(r,ri){return '<tr><td style="width:24px"><input type="checkbox" name="use_'+pi+'_'+ri+'" checked></td><td class="mono" style="white-space:nowrap">'+esc(r.sku)+'</td><td class="small">'+esc(r.name||"")+'</td><td>'+(r.item?'<span class="tag ok">In library</span>':'<span class="tag info">New item</span>')+'</td></tr>'}).join("")+'</tbody></table>'+
       '<div class="toolbar" style="margin:10px 0 0"><label class="field grow">Family for these items<input name="family_'+pi+'" value="'+esc(p.family)+'" list="famList2" placeholder="e.g. Solar covers round"></label>'+(nNew?'<label class="field">Brand for new items<select name="brand_'+pi+'">'+BRANDS.map(function(b){return '<option>'+b+'</option>'}).join("")+'</select></label>':'')+'</div></div>';
   }).join("")+'<datalist id="famList2">'+fams.map(function(f){return '<option value="'+esc(f)+'">'}).join("")+'</datalist>'+
@@ -839,7 +855,7 @@ async function bulkSpecs(files){
   var fd=await openDialog(withRows.length?"Approve the SKUs found":"Upload spec sheets",(withRows.length?'<p class="small muted" style="margin:0">Untick any SKU this sheet shouldn\'t be attached to. New items are added to the library with the details from the sheet.</p>':'')+body,withRows.length?"Approve and upload":"Continue");
   if(!fd)return;
   withRows.forEach(function(p,pi){p.rows=p.rows.filter(function(r,ri){return fd.get("use_"+pi+"_"+ri)});p.brand=fv(fd,"brand_"+pi)||"Yankee";p.family=fv(fd,"family_"+pi)||p.family||null});
-  for(var q of noRows){var picked=await pickItems(q.f.name);if(picked&&picked.length){q.family=picked[0].__family||null;q.rows=picked.map(function(i){return {sku:i.sku,item:S.items.find(function(x){return x.id===i.id})}})}}
+  for(var q of noRows){var picked=await pickItems(q.f.name,null,q.family);if(picked&&picked.length){q.family=picked[0].__family||null;q.rows=picked.map(function(i){return {sku:i.sku,item:S.items.find(function(x){return x.id===i.id})}})}}
   var todo=plan.filter(function(p){return p.rows.length});if(!todo.length){toast("Nothing to upload.");return}
   toast("Uploading "+plural(todo.length,"spec sheet")+"…",60000);
   var now=new Date().toISOString(),newItems=[],fills=[];
@@ -849,10 +865,13 @@ async function bulkSpecs(files){
       if(p.family&&c.family!==p.family){c.family=p.family;ch=true}if(ch){c.updated_at=now;fills.push(c)}}
   })});
   if(newItems.length||fills.length)await api.put("sc_items",newItems.concat(fills));
-  var rows=[],next={},done=0;
+  var rows=[],next={},done=0,up=0;
+  todo.forEach(function(t,ix){t.path=store.path(S.filesKey,"specs",Date.now()+"-"+ix+"-"+safeName(t.f.name))});
+  var queue=todo.slice();
+  async function worker(){while(queue.length){var t=queue.shift();try{await store.upload(t.path,t.f);t.ok=true}catch(e){t.ok=false}up++;toast("Uploading "+up+" of "+todo.length+"…",60000)}}
+  await Promise.all([worker(),worker(),worker(),worker()]);
   for(var t of todo){
-    var path=store.path(S.filesKey,"specs",Date.now()+"-"+safeName(t.f.name));
-    try{await store.upload(path,t.f)}catch(e){continue}
+    if(!t.ok)continue;var path=t.path;
     done++;
     t.rows.forEach(function(r){var it=r.item;next[it.id]=(next[it.id]||(specsFor(it.id)[0]||{version:0}).version)+1;
       rows.push(blank("sc_specs",{item_id:it.id,version:next[it.id],file_path:path,file_name:t.f.name,file_size:t.f.size}))});
