@@ -176,7 +176,7 @@ body.auth .app{grid-template-columns:1fr}
 /* ---------- state ---------- */
 var S = { suppliers:[], expenses:[], forecasts:[], pis:[], settings:{currency:"USD",localCurrency:"ILS"}, ready:{s:false,e:false,c:false,f:false}, canWrite:true, mode:"pending" };
 var YEAR = "2027"; // the year this ledger is built for
-var ui = { view:"summary", fSupplier:"", fMonth:"", fQuery:"", supYear:YEAR, monYear:YEAR, fcYear:YEAR, fcShow:"open" };
+var ui = { view:"summary", fSupplier:"", fMonth:"", fQuery:"", supYear:YEAR, monYear:YEAR, fcYear:YEAR, fcShow:"open", fcSel:{} };
 var store = null;
 
 /* ---------- helpers ---------- */
@@ -639,6 +639,46 @@ function fcSupplierOptions(sel){
   return '<option value=""'+(sel?'':' selected')+'>General (all suppliers)</option>'+sortedSuppliers().map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===sel?' selected':'')+'>'+esc(s.name)+'</option>'}).join("");
 }
 function fcSource(f){return (f.piId?'<span class="tag pi">'+esc(piLabel(f.piId,f.piPart))+'</span> ':'')+'<span class="muted">'+esc(f.note||"")+'</span>'}
+/* one bank transfer covering several open forecasts (e.g. deposits for a few PIs) */
+function payCombined(){
+  var sel=S.forecasts.filter(function(f){return ui.fcSel[f.id]&&f.status!=="paid"});if(!sel.length)return;
+  sel.sort(function(a,b){return a.month.localeCompare(b.month)});
+  var sum=round2(sel.reduce(function(s,f){return s+(+f.amount||0)},0)),cur=S.settings.currency||"USD",loc=S.settings.localCurrency||"ILS";
+  var noSup=sel.some(function(f){return !f.supplierId}),sups=uniqArr(sel.map(function(f){return f.supplierId}).filter(Boolean));
+  function label(f){return (f.piId?piLabel(f.piId,f.piPart):(f.note||"Forecast"))}
+  var body='<p class="small muted" style="margin:0">One transfer that pays all of these. Each line is marked paid and gets its share of the amount, so every PI shows its own payment.</p>'+
+    (sups.length>1?'<p class="small" style="margin:0;color:var(--warn)">These lines are for '+sups.length+' different suppliers.</p>':'')+
+    '<div class="tablewrap" style="max-height:220px;overflow:auto"><table><tbody>'+sel.map(function(f,i){return '<tr><td class="small">'+esc(monthLabel(f.month))+'</td><td class="small">'+esc(fcName(f.supplierId))+'</td><td class="small">'+esc(label(f))+'</td><td class="num small">'+money(f.amount)+'</td><td class="num small" id="alloc_'+i+'"></td></tr>'}).join("")+
+    '<tr class="sum"><td colspan="3">Total of these lines</td><td class="num">'+money(sum)+'</td><td></td></tr></tbody></table></div>'+
+    (noSup?'<label class="field">Supplier for the general lines<select name="supplierId" required>'+supplierOptions(sups[0]||"",false)+'</select></label>':'')+
+    '<div class="toolbar" style="margin:0"><label class="field grow">Payment date<input type="date" name="date" required value="'+todayISO()+'"></label>'+
+    '<label class="field grow">Amount actually paid ('+cur+')<input type="number" name="amount" required step="0.01" min="0" inputmode="decimal" value="'+sum+'"></label></div>'+
+    '<label class="field">Exchange rate ('+loc+' per 1 '+cur+')<input type="number" name="fx" required step="0.0001" min="0.0001" inputmode="decimal" value="'+esc(lastRate())+'" placeholder="e.g. 3.65"></label>'+
+    '<div class="fxcalc" id="fxCalc"></div>'+
+    '<label class="field">Bank reference or note<input name="note" maxlength="200" placeholder="e.g. transfer ref, which PIs"></label>';
+  function alloc(total){var out=[],acc=0;sel.forEach(function(f,i){var a=i===sel.length-1?round2(total-acc):round2(sum?total*(+f.amount||0)/sum:total/sel.length);acc=round2(acc+a);out.push(a)});return out}
+  openDialog("Pay "+plural(sel.length,"line")+" with one payment",body,"Confirm payment",false,function(form){
+    var a=form.querySelector('[name="amount"]'),fx=form.querySelector('[name="fx"]');
+    function calc(){var t=parseFloat(a.value),r=parseFloat(fx.value),al=t>=0?alloc(round2(t)):[];
+      sel.forEach(function(f,i){var c=form.querySelector("#alloc_"+i);c.innerHTML=t>=0&&Math.abs(t-sum)>0.004?'<strong>'+money(al[i])+'</strong>':''});
+      form.querySelector("#fxCalc").innerHTML=(t>=0&&r>0?esc(money(t))+' at '+r+' = <strong>'+esc(moneyLocal(round2(t*r)))+'</strong>':'Enter the amount and exchange rate')+
+        (t>=0&&Math.abs(t-sum)>0.004?'<br><span class="small">Differs from the lines by '+esc(money(round2(t-sum)))+'; split across them in proportion (bold column).</span>':'');}
+    a.addEventListener("input",calc);fx.addEventListener("input",calc);calc();setTimeout(function(){fx.focus();fx.select()},0);
+  }).then(async function(fd){
+    if(!fd)return;var total=round2(parseFloat(fd.get("amount"))),rate=parseFloat(fd.get("fx")),date=String(fd.get("date")),ref=String(fd.get("note")||"").trim(),gsup=String(fd.get("supplierId")||"");
+    var al=alloc(total),tag="Combined payment"+(ref?" ("+ref+")":"")+": "+plural(sel.length,"line")+", "+money(total);
+    toast("Saving…",20000);
+    try{
+      for(var i=0;i<sel.length;i++){var f=sel[i];
+        var ins=await db.insert("bk_expenses",[{supplierId:f.supplierId||gsup,date:date,amount:al[i],fxRate:rate,localAmount:round2(al[i]*rate),note:tag,piId:f.piId||"",piPart:f.piPart||"",forecastId:f.id}]);
+        await db.update("bk_forecasts",f.id,{status:"paid",expenseId:ins[0].id,paidAt:new Date().toISOString()});
+      }
+    }finally{ui.fcSel={};await reload()}
+    toast("Paid: "+plural(sel.length,"line")+", "+money(total)+" moved to expenses",4000);
+  });
+}
+function uniqArr(a){var s={};return a.filter(function(x){if(s[x])return false;s[x]=1;return true})}
+
 function viewForecast(){
   var h='<h1>Forecast</h1><p class="lede">Planned payments. Click <strong>Paid</strong> when one goes out: you confirm the exchange rate and it moves to Expenses. PI deposits and balances appear here automatically.</p>';
   if(S.canWrite){
@@ -655,16 +695,18 @@ function viewForecast(){
   var list=S.forecasts.filter(function(f){return yr(f.month)&&(ui.fcShow==="all"||f.status!=="paid")}).sort(function(a,b){return a.month.localeCompare(b.month)||fcName(a.supplierId).localeCompare(fcName(b.supplierId))});
   if(!list.length)return h+'<div class="panel">'+emptyBlock(ui.fcShow==="all"?"No forecasts for this period.":"No open forecasts for this period.")+'</div>';
   var openTot=0,openN=0;
-  h+='<div class="tablewrap"><table><thead><tr><th>Month</th><th>Supplier</th><th>Source</th><th class="num">Forecast</th><th>Status</th><th class="num">Paid</th><th class="num">Difference</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
+  var selF=S.forecasts.filter(function(f){return ui.fcSel[f.id]&&f.status!=="paid"});
+  if(S.canWrite)h+='<div class="toolbar" style="min-height:34px">'+(selF.length?'<span class="small"><strong>'+plural(selF.length,"line")+' selected</strong>, '+money(round2(selF.reduce(function(s,f){return s+(+f.amount||0)},0)))+'</span><button class="btn small" type="button" data-act="pay-combined">Pay together with one payment</button><button class="iconbtn" type="button" data-act="clear-fcsel">Clear</button>':'<span class="small muted">Paying several lines with one transfer? Tick them, then "Pay together".</span>')+'</div>';
+  h+='<div class="tablewrap"><table><thead><tr>'+(S.canWrite?'<th style="width:28px"></th>':'')+'<th>Month</th><th>Supplier</th><th>Source</th><th class="num">Forecast</th><th>Status</th><th class="num">Paid</th><th class="num">Difference</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
     list.map(function(f){var paid=f.status==="paid",e=paid?S.expenses.find(function(x){return x.id===f.expenseId}):null;
       if(!paid){openTot+=+f.amount||0;openN++}
       var diff=e?round2(e.amount-(+f.amount||0)):null;
       var acts=!S.canWrite?'':paid?'<td></td>':'<td class="actions"><button class="btn small" type="button" data-pay-fc="'+esc(f.id)+'">Paid</button><button class="iconbtn" type="button" data-edit-fc="'+esc(f.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-fc="'+esc(f.id)+'">Delete</button></td>';
-      return '<tr><td style="white-space:nowrap">'+esc(monthLabel(f.month))+'</td><td>'+esc(fcName(f.supplierId))+'</td><td>'+fcSource(f)+'</td><td class="num fcval">'+money(f.amount)+'</td>'+
+      return '<tr>'+(S.canWrite?'<td>'+(paid?'':'<input type="checkbox" data-fcsel="'+esc(f.id)+'"'+(ui.fcSel[f.id]?' checked':'')+' aria-label="Select">')+'</td>':'')+'<td style="white-space:nowrap">'+esc(monthLabel(f.month))+'</td><td>'+esc(fcName(f.supplierId))+'</td><td>'+fcSource(f)+'</td><td class="num fcval">'+money(f.amount)+'</td>'+
         '<td>'+(paid?'<span class="tag off">Paid'+(e?' '+esc(dateLabel(e.date)):'')+'</span>':'<span class="tag on">Open</span>')+'</td>'+
         '<td class="num">'+(e?money(e.amount):'<span class="muted">–</span>')+'</td>'+
         '<td class="num">'+(diff===null||diff===0?'':(diff>0?'+':'')+money(diff))+'</td>'+acts+'</tr>'}).join("")+
-    '<tr class="sum"><td colspan="3">Still open ('+plural(openN,"forecast")+')</td><td class="num"><span>'+money(round2(openTot))+'</span></td><td colspan="'+(S.canWrite?4:3)+'"></td></tr></tbody></table></div>';
+    '<tr class="sum"><td colspan="'+(S.canWrite?4:3)+'">Still open ('+plural(openN,"forecast")+')</td><td class="num"><span>'+money(round2(openTot))+'</span></td><td colspan="'+(S.canWrite?4:3)+'"></td></tr></tbody></table></div>';
   return h;
 }
 
@@ -820,6 +862,7 @@ function deletePi(id){
 
 /* ---------- interactions ---------- */
 function bindView(){
+  document.querySelectorAll("[data-fcsel]").forEach(function(c){c.addEventListener("change",function(){ui.fcSel[c.dataset.fcsel]=c.checked;render()})});
   var v=$("#view");
   var sf=$("#supForm",v);
   if(sf)sf.addEventListener("submit",function(ev){ev.preventDefault();var f=new FormData(sf);var name=String(f.get("name")).trim();if(!name)return;
@@ -878,6 +921,8 @@ document.addEventListener("click",function(ev){
   if(d.delExp)return deleteExpense(d.delExp);
   if(d.payFc)return markPaid(d.payFc);
   if(d.editPi)return editPi(d.editPi);
+  if(d.act==="pay-combined")return payCombined();
+  if(d.act==="clear-fcsel"){ui.fcSel={};render();return}
   if(d.act==="pull-supply")return pullSupplyPIs().catch(function(e){console.error(e);openDialog("Couldn't finish",'<p style="margin:0">'+esc(e&&e.message||String(e))+'</p>',null)});
   if(d.delPi)return deletePi(d.delPi);
   if(d.editFc)return editForecast(d.editFc);
