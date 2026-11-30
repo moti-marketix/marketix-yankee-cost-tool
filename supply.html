@@ -150,7 +150,7 @@ body.locked .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 30 Nov, 19:30</span>
+      <span class="small" style="opacity:.7">Version 30 Nov, 19:50</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -515,7 +515,7 @@ function viewItems(){
      '<button class="btn ghost" type="button" data-act="lib-zip"'+(withSpec?'':' disabled')+'>Download '+(ui.brand||ui.family||ui.itemQuery?"these":"all")+' spec sheets ('+withSpec+')</button></div>';
   var nSel=Object.keys(ui.sel).filter(function(id){return ui.sel[id]&&S.items.some(function(i){return i.id===id})}).length;
   var nGaps=S.items.filter(function(i){return itemGaps(i).length}).length;
-  h+='<div class="toolbar" style="min-height:34px"><span class="small muted">'+withSpec+' of '+plural(list.length,"item")+' have a spec sheet</span>'+(nGaps||ui.libGaps?'<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="libGaps"'+(ui.libGaps?' checked':'')+'> Only items with missing details ('+nGaps+')</label>':'')+(nSel?'<span class="small"><strong>'+nSel+' selected</strong></span><button class="btn small" type="button" data-act="set-family">Set family</button><button class="btn small ghost" type="button" data-act="set-brand">Set brand</button><button class="btn small ghost" type="button" data-act="set-supplier">Set main supplier</button><button class="iconbtn" type="button" data-act="clear-sel">Clear</button>':'')+'</div>';
+  h+='<div class="toolbar" style="min-height:34px"><span class="small muted">'+withSpec+' of '+plural(list.length,"item")+' have a spec sheet</span>'+(nGaps||ui.libGaps?'<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="libGaps"'+(ui.libGaps?' checked':'')+'> Only items with missing details ('+nGaps+')</label>':'')+(nSel?'<span class="small"><strong>'+nSel+' selected</strong></span><button class="btn small" type="button" data-act="set-family">Set family</button><button class="btn small ghost" type="button" data-act="set-brand">Set brand</button><button class="btn small ghost" type="button" data-act="set-supplier">Set main supplier</button><button class="btn small danger" type="button" data-act="delete-selected">Delete selected</button><button class="iconbtn" type="button" data-act="clear-sel">Clear</button>':'')+'</div>';
   if(!S.items.length)return h+'<div class="panel empty">The library is built from your spec sheets. Use Bulk upload spec sheets to add them.</div>';
   if(!list.length)return h+'<div class="panel empty">No items match.</div>';
   var groups=libraryGroups(list);
@@ -536,7 +536,7 @@ function viewItems(){
           if(!open)return head;
           return head+b.items.map(function(i){var nv=specsFor(i.id).length;
             return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:58px">'+esc(i.sku)+(itemGaps(i).length?' <button class="tag bad" type="button" style="font-family:var(--font);border:0;cursor:pointer" data-gaps-file="'+esc(libSpec(i).file_path)+'" title="See what\'s missing">'+itemGaps(i).length+' missing</button>':'')+(i.supplier?'<div class="small muted" style="font-family:var(--font)">'+esc(knownName(i.supplier))+'</div>':'')+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td class="num">'+(i.unit_price?money(i.unit_price):'–')+'</td>'+
-              '<td class="actions">'+(nv>1?'<button class="iconbtn" type="button" data-versions="'+i.id+'">'+nv+' versions</button>':'')+'<label class="iconbtn" style="cursor:pointer">Upload<input type="file" hidden data-spec-for="'+i.id+'"></label><button class="iconbtn" type="button" data-edit-item="'+i.id+'">Edit</button></td></tr>'}).join("");
+              '<td class="actions">'+(nv>1?'<button class="iconbtn" type="button" data-versions="'+i.id+'">'+nv+' versions</button>':'')+'<label class="iconbtn" style="cursor:pointer">Upload<input type="file" hidden data-spec-for="'+i.id+'"></label><button class="iconbtn" type="button" data-edit-item="'+i.id+'">Edit</button><button class="iconbtn del" type="button" data-del-item="'+i.id+'">Delete</button></td></tr>'}).join("");
         }).join(""))}).join("")+
     '</tbody></table></div><p class="small muted">Click a product type to see its spec sheets, then a spec sheet to see its SKUs.</p>';
   return h;
@@ -553,6 +553,18 @@ function bindItems(){
   var bs=$("#bulkSpecs");if(bs)bs.addEventListener("change",function(){bulkSpecs(Array.prototype.slice.call(bs.files))});
   $$("[data-sel]").forEach(function(c){c.addEventListener("change",function(){ui.sel[c.dataset.sel]=c.checked;render()})});
   $$("[data-sel-group]").forEach(function(c){c.addEventListener("change",function(){var g=libraryGroups(libraryList()).find(function(x){return x.brand+"||"+x.family===c.dataset.selGroup});if(g)g.items.forEach(function(i){ui.sel[i.id]=c.checked});render()})});
+}
+async function deleteItems(ids){
+  ids=uniq(ids);var items=S.items.filter(function(i){return ids.indexOf(i.id)>=0});if(!items.length)return;
+  var onOrders=items.filter(function(i){return S.lines.some(function(l){return normSku(l.sku)===normSku(i.sku)})}).length;
+  var ok=await openDialog("Delete "+(items.length===1?items[0].sku:plural(items.length,"item"))+" from the library?",
+    '<p style="margin:0">'+(items.length>1?'<span class="small mono">'+esc(items.slice(0,10).map(function(i){return i.sku}).join(", "))+(items.length>10?" and "+(items.length-10)+" more":"")+'</span><br>':'')+'Their spec sheet links are removed too; a spec file is deleted only when no other item uses it.</p>'+
+    (onOrders?'<p class="small" style="margin:0">'+plural(onOrders,"of these SKUs is","of these SKUs are")+' on orders. The orders stay as they are and will show "Spec sheet missing" for '+(onOrders===1?"it":"them")+'.</p>':''),"Delete",true);
+  if(!ok)return;
+  var specs=S.specs.filter(function(s){return ids.indexOf(s.item_id)>=0});
+  var paths=unusedPaths(uniq(specs.map(function(s){return s.file_path})),specs.map(function(s){return s.id}));
+  await api.del("sc_items",items.map(function(i){return i.id}));await store.remove(paths).catch(function(){});
+  items.forEach(function(i){delete ui.sel[i.id]});await reload();toast(plural(items.length,"item")+" deleted");
 }
 function selectedItems(){return S.items.filter(function(i){return ui.sel&&ui.sel[i.id]})}
 function bulkSet(field){
@@ -1171,9 +1183,7 @@ function editItem(id){
   var i=id?Object.assign({},S.items.find(function(x){return x.id===id})):blank("sc_items",{brand:ui.brand||"Yankee"});
   var csp=id?libSpec(i):null;
   openDialog(id?"Edit "+i.sku:"Add item",itemForm(i)+(csp?'<details'+(specIssues(csp).length?' open':'')+'><summary class="small" style="cursor:pointer;font-weight:600">Details from the spec sheet ('+esc(csp.file_name)+', v'+csp.version+')</summary><div style="margin-top:8px">'+specDetailsHtml(csp)+'</div></details>':'')+(id?'<p style="margin:0"><button class="iconbtn del" type="button" id="delItem">Delete item</button></p>':''),"Save",false,function(form){
-    var d=form.querySelector("#delItem");if(d)d.addEventListener("click",async function(){
-      if(S.lines.some(function(l){return normSku(l.sku)===normSku(i.sku)})){toast("This SKU is on an order, so it stays in the library.");return}
-      $("#dlg").close();var own=specsFor(i.id);var paths=unusedPaths(uniq(own.map(function(s){return s.file_path})),own.map(function(s){return s.id}));await api.del("sc_items",i.id);await store.remove(paths).catch(function(){});await reload();toast("Item deleted")});
+    var d=form.querySelector("#delItem");if(d)d.addEventListener("click",function(){$("#dlg").close();deleteItems([i.id])});
   }).then(function(fd){if(!fd)return;readItemForm(fd,i);
     if(S.items.some(function(x){return x.id!==i.id&&normSku(x.sku)===normSku(i.sku)})){toast(i.sku+" is already in the library.");return}
     api.put("sc_items",i).then(reload).then(function(){toast("Item saved")})});
@@ -1310,6 +1320,7 @@ document.addEventListener("click",function(ev){
   if(d.dlFile)return store.blob(d.dlFile).then(function(b){downloadBlob(b,d.dlName||"spec sheet")}).catch(function(){toast("Couldn't download the file.")});
   if(d.delFile)return deleteFile(d.delFile);
   if(d.editItem)return editItem(d.editItem);
+  if(d.delItem)return deleteItems([d.delItem]);
   if(d.versions)return showVersions(d.versions);
   if(d.zipGroup){var g=libraryGroups(libraryList()).find(function(x){return x.brand+"||"+x.family===d.zipGroup});if(g)downloadLibrary(g.items,g.brand+" "+g.family).catch(function(e){toast("Couldn't build the download: "+e.message,6000)});return}
   switch(d.act){
@@ -1323,6 +1334,7 @@ document.addEventListener("click",function(ev){
     case "set-family":return bulkSet("family");
     case "set-brand":return bulkSet("brand");
     case "set-supplier":return bulkSet("supplier");
+    case "delete-selected":return deleteItems(selectedItems().map(function(i){return i.id}));
     case "clear-sel":ui.sel={};render();return;
     case "lib-expand":libraryGroups(libraryList()).forEach(function(g){var gk=g.brand+"||"+g.family;ui.famOpen[gk]=true;g.items.forEach(function(i){libSpecs(i).concat([null]).forEach(function(sp){ui.open[gk+"||"+(sp?sp.file_path:"none")]=true})})});render();return;
     case "lib-collapse":ui.famOpen={};ui.open={};render();return;
