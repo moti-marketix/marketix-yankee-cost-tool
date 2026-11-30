@@ -146,7 +146,7 @@ body.locked .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 26 Nov, 16:10</span>
+      <span class="small" style="opacity:.7">Version 26 Nov, 16:40</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -375,11 +375,11 @@ function viewOrders(){
   var list=S.orders.filter(function(o){return (!ui.brand||o.brand===ui.brand)&&(ui.status===""||(ui.status==="open"?o.status!=="delivered":o.status===ui.status))})
     .sort(function(a,b){return String(b.po_date||"").localeCompare(String(a.po_date||""))||String(a.po_number||"").localeCompare(String(b.po_number||""))});
   if(!list.length)return h+'<div class="panel empty">No orders match.</div>';
-  h+='<div class="tablewrap"><table><thead><tr><th>Order</th><th>Brand</th><th>Markets</th><th>Supplier</th><th>PO date</th><th>Due</th><th class="num">Qty</th><th class="num">PO total</th><th class="num">PI total</th><th>Status</th><th>Checks</th></tr></thead><tbody>'+
+  h+='<div class="tablewrap"><table><thead><tr><th>Order</th><th>Brand</th><th>Markets</th><th>Supplier</th><th>PO date</th><th>Due</th><th class="num">Qty</th><th class="num">PO total</th><th class="num">PI total</th><th>Status</th><th>Checks</th><th></th></tr></thead><tbody>'+
     list.map(function(o){var t=totals(o),ic=issueCount(o),ms=missingSpecs(o);var shownPI=o.pi_total!=null&&o.pi_total!==""?+o.pi_total:(t.hasPI?t.pi:null);
       return '<tr class="click" data-open="'+o.id+'"><td><strong>'+esc(o.po_number||"(no PO no.)")+'</strong><div class="small muted">'+esc(o.title||"")+'</div></td><td>'+esc(o.brand||"")+'</td><td>'+esc(o.markets||"")+'</td><td class="small">'+esc(o.supplier||"–")+'</td>'+
         '<td style="white-space:nowrap">'+dateLabel(o.po_date)+'</td><td style="white-space:nowrap">'+dateLabel(o.due_date)+'</td><td class="num">'+qty(t.qty)+'</td><td class="num">'+money(t.po,o.currency)+'</td><td class="num">'+(shownPI!=null?money(shownPI,o.currency):'<span class="muted">–</span>')+'</td>'+
-        '<td><span class="tag info">'+esc(statusLabel(o.status))+'</span></td><td>'+(ic?'<span class="tag bad">'+plural(ic,"PI issue")+'</span> ':(t.hasPI?(piCheck(o).length?'<span class="tag info">PI: notes to review</span> ':'<span class="tag ok">PI matches</span> '):''))+(ms?'<span class="tag warn">'+ms+' specs missing</span>':'')+'</td></tr>'}).join("")+
+        '<td><span class="tag info">'+esc(statusLabel(o.status))+'</span></td><td>'+(ic?'<span class="tag bad">'+plural(ic,"PI issue")+'</span> ':(t.hasPI?(piCheck(o).length?'<span class="tag info">PI: notes to review</span> ':'<span class="tag ok">PI matches</span> '):''))+(ms?'<span class="tag warn">'+ms+' specs missing</span>':'')+'</td><td class="actions"><button class="iconbtn del" type="button" data-del-order="'+o.id+'">Delete</button></td></tr>'}).join("")+
     '</tbody></table></div>';
   return h;
 }
@@ -393,7 +393,7 @@ function viewOrder(o){
   var L=orderLines(o.id),t=totals(o),cur=o.currency||"USD",issues=piCheck(o),split=splitKeys(L),si=statusIdx(o.status);
   var next=STATUSES[si+1];
   var h='<div class="crumb"><a href="#orders">Orders</a></div><div class="head"><div><h1>'+esc(o.po_number||"Order")+' <span class="muted" style="font-weight:600">'+esc(o.title||"")+'</span></h1></div>'+
-    '<div class="toolbar" style="margin:0"><button class="btn ghost" type="button" data-act="edit-order">Edit details</button><button class="btn ghost" type="button" data-act="po-pdf">Create PO PDF</button><button class="btn" type="button" data-act="package">Download complete order</button></div></div>';
+    '<div class="toolbar" style="margin:0"><button class="btn ghost" type="button" data-act="edit-order">Edit details</button><button class="btn ghost" type="button" data-act="po-pdf">Create PO PDF</button><button class="btn" type="button" data-act="package">Download complete order</button><button class="iconbtn del" type="button" data-act="delete-order">Delete order</button></div></div>';
   h+='<div class="steps">'+STATUSES.map(function(s,i){return '<span class="step'+(i<si?' done':i===si?' now':'')+'">'+esc(s.label)+'</span>'}).join("")+'</div>';
   if(next)h+='<div class="toolbar"><button class="btn small" type="button" data-act="advance">Mark as '+esc(next.label)+'</button><button class="iconbtn" type="button" data-act="set-status">Change status</button></div>';
   h+='<div class="panel"><div class="meta">'+
@@ -593,7 +593,7 @@ function editNotes(o){
 function deleteOrder(o){
   openDialog("Delete "+orderName(o)+"?",'<p class="muted" style="margin:0">This removes the order, its lines and its uploaded PO/PI files. Spec sheets stay in the library.</p>',"Delete order",true).then(async function(ok){
     if(!ok)return;var paths=orderFiles(o.id).map(function(f){return f.file_path});
-    await api.del("sc_orders",o.id);await store.remove(paths).catch(function(){});await reload();go("orders");toast("Order deleted");
+    await api.del("sc_orders",o.id);await store.remove(paths).catch(function(){});if(ui.view==="order")go("orders");await reload();toast("Order deleted");
   });
 }
 
@@ -1009,6 +1009,7 @@ async function loadSeed(){
 
 /* ---------- clicks ---------- */
 document.addEventListener("click",function(ev){
+  var dor=ev.target.closest("[data-del-order]");if(dor){var od=S.orders.find(function(x){return x.id===dor.dataset.delOrder});if(od)deleteOrder(od);return}
   var tr=ev.target.closest("tr[data-open]");if(tr){go("order-"+tr.dataset.open);return}
   var tg=ev.target.closest("tr[data-toggle]");if(tg&&!ev.target.closest("button,label,input")){ui.open[tg.dataset.toggle]=!ui.open[tg.dataset.toggle];render();return}
   var b=ev.target.closest("button,tr[data-line]");if(!b)return;var d=b.dataset;
