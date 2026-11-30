@@ -150,7 +150,7 @@ body.locked .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 30 Nov, 20:10</span>
+      <span class="small" style="opacity:.7">Version 30 Nov, 20:40</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -317,7 +317,7 @@ function piCheck(o){
     if(sc!=null&&pp&&Math.abs(sc-pp)>0.0049)out.push({lvl:"warn",t:"Line "+(l.line_no||"?")+" "+l.sku+": spec sheet cost "+money(sc,cur)+", PO price "+money(pp,cur)+"."})});
   var priced=L.filter(function(l){return lineFlags(l,o).some(function(f){return f.k==="priced"})});
   if(priced.length){var sumP=r2(priced.reduce(function(s,l){return s+(+l.pi_qty||+l.qty||0)*(+l.pi_price||0)},0));
-    out.push({lvl:"info",t:plural(priced.length,"line")+" had no price on the PO; the PI prices them at "+money(sumP,cur)+" in total. Check these prices."})}
+    out.push({lvl:"info",t:plural(priced.length,"line")+" had no price on the PO; the PI prices them at "+money(sumP,cur)+" in total. Check these prices.",act:'<button class="btn small" type="button" data-act="use-pi-prices">Use the PI prices on the PO ('+priced.length+')</button>'})}
   // sibling typo check: same item in another colour with digits swapped
   L.forEach(function(l){if(l.pi_price==null)return;var base=normSku(l.sku).replace(/(BLACK|B)$/,"");if(base===normSku(l.sku))return;
     var sib=L.find(function(x){return x!==l&&normSku(x.sku)===base&&x.pi_price!=null});
@@ -438,7 +438,7 @@ function viewOrder(o){
   h+='<section class="panel"><div class="head"><h2>PI check</h2><div class="toolbar" style="margin:0"><button class="btn small ghost" type="button" data-act="pi-header">PI details</button><button class="btn small ghost" type="button" data-act="import-pi">Import PI (PDF or Excel)</button><button class="btn small ghost" type="button" data-act="copy-pi">PI matches PO</button></div></div>';
   if(!t.hasPI)h+='<p class="muted small" style="margin:0">No PI yet. When it arrives, click "Import PI" and pick the PDF or Excel: the lines, totals, deposit and terms are read and checked against the PO.</p>';
   else if(!issues.length)h+='<p style="margin:0"><span class="tag ok">PI matches the PO</span> Quantities, prices, part numbers, total and deposit all check out.</p>';
-  else h+='<ul class="issues">'+issues.map(function(i){return '<li><span class="tag '+(i.lvl==="bad"?"bad":i.lvl==="warn"?"warn":"info")+'">'+(i.lvl==="bad"?"Check":i.lvl==="warn"?"Review":"Note")+'</span><span>'+esc(i.t)+'</span></li>'}).join("")+'</ul>';
+  else h+='<ul class="issues">'+issues.map(function(i){return '<li><span class="tag '+(i.lvl==="bad"?"bad":i.lvl==="warn"?"warn":"info")+'">'+(i.lvl==="bad"?"Check":i.lvl==="warn"?"Review":"Note")+'</span><span>'+esc(i.t)+(i.act?' '+i.act:'')+'</span></li>'}).join("")+'</ul>';
   h+='</section>';
   // lines
   var nFlag=L.filter(function(l){return lineFlags(l,o).length}).length;
@@ -448,7 +448,7 @@ function viewOrder(o){
   else{
     h+='<div class="tablewrap"><table><thead><tr><th>#</th><th>SKU</th><th>Description</th>'+split.map(function(k){return '<th class="num">'+esc(k)+'</th>'}).join("")+'<th class="num">Qty</th><th class="num">Unit price</th><th class="num">Total</th>'+(t.hasPI?'<th class="num">PI qty</th><th class="num">PI price</th><th>PI check</th>':'')+'<th>Spec</th><th>Note</th></tr></thead><tbody>'+
       shown.map(function(l){var fl=lineFlags(l,o),bad=fl.some(function(f){return f.lvl==="bad"});var sp=lineSpec(l);
-        return '<tr class="click'+(fl.length?' flag'+(bad?' bad':''):'')+'" data-line="'+l.id+'"><td class="muted">'+esc(l.line_no||"")+'</td><td class="mono" style="white-space:nowrap">'+esc(l.sku||"")+(l.pi_sku&&normSku(l.pi_sku)!==normSku(l.sku)?'<div class="small" style="color:var(--danger)">PI: '+esc(l.pi_sku)+'</div>':'')+'</td><td>'+esc(l.description||"")+(l.required_delivery&&l.required_delivery!==o.due_date?'<div class="small muted">'+esc(/^\d{4}-\d\d-\d\d$/.test(l.required_delivery)?dateLabel(l.required_delivery):l.required_delivery)+'</div>':'')+'</td>'+
+        return '<tr class="click'+(fl.length?' flag'+(bad?' bad':''):'')+'" data-line="'+l.id+'"><td class="muted">'+esc(l.line_no||"")+'</td><td class="mono" style="white-space:nowrap">'+esc(l.sku||"")+(l.pi_sku&&normSku(l.pi_sku)!==normSku(l.sku)?'<div class="small" style="color:var(--danger)">PI: '+esc(l.pi_sku)+'</div>':'')+'</td><td>'+esc(cleanDesc(l.description))+(l.required_delivery&&l.required_delivery!==o.due_date?'<div class="small muted">'+esc(/^\d{4}-\d\d-\d\d$/.test(l.required_delivery)?dateLabel(l.required_delivery):l.required_delivery)+'</div>':'')+'</td>'+
           split.map(function(k){return '<td class="num">'+qty(l.qty_split&&l.qty_split[k]?l.qty_split[k]:null)+'</td>'}).join("")+
           '<td class="num">'+qty(l.qty)+'</td><td class="num">'+money(l.unit_price,cur)+'</td><td class="num">'+money(r2((+l.qty||0)*(+l.unit_price||0)),cur)+'</td>'+
           (t.hasPI?'<td class="num">'+qty(l.pi_qty)+'</td><td class="num">'+(l.pi_price!=null?money(l.pi_price,cur):'–')+'</td><td>'+fl.map(function(f){return '<span class="tag '+(f.lvl==="bad"?"bad":"info")+'">'+esc(f.t)+'</span> '}).join("")+(fl.length?'':'<span class="tag ok">OK</span>')+'</td>':'')+
@@ -662,6 +662,7 @@ function lineForm(l,o){
     (split.length>1?row.apply(null,split.map(function(k){return inputF(k+" qty","split_"+k,l.qty_split&&l.qty_split[k]!=null?l.qty_split[k]:"","number",'step="any" style="width:110px"')})):"")+
     row(inputF("Qty"+(split.length>1?" (total, or leave empty to add up markets)":""),"qty",l.qty,"number",'step="any"'),inputF("Unit price","unit_price",l.unit_price,"number",'step="0.0001"'),inputF("Required delivery","required_delivery",l.required_delivery))+
     row(inputF("PI part number","pi_sku",l.pi_sku),inputF("PI qty","pi_qty",l.pi_qty,"number",'step="any"'),inputF("PI price","pi_price",l.pi_price,"number",'step="0.0001"'))+
+    (l.pi_price!=null&&+l.pi_price!==+(l.unit_price||0)?'<p style="margin:0"><button class="btn small ghost" type="button" id="usePi">Set the PO price to the PI price ('+esc(money(l.pi_price,o.currency))+')</button></p>':'')+
     '<label class="field">Note for this item (goes into the order summary)<textarea name="note" style="min-height:60px">'+esc(l.note||"")+'</textarea></label>';
 }
 function readLineForm(fd,l,o){
@@ -675,6 +676,7 @@ function readLineForm(fd,l,o){
 function editLine(o,id){
   var l=Object.assign({},S.lines.find(function(x){return x.id===id}));
   openDialog("Line "+(l.line_no||""),lineForm(l,o)+'<p style="margin:0"><button class="iconbtn del" type="button" id="delLine">Delete this line</button></p>',"Save",false,function(form){
+    var up=form.querySelector("#usePi");if(up)up.addEventListener("click",function(){form.querySelector('[name="unit_price"]').value=l.pi_price;up.textContent="PO price set; click Save";up.disabled=true});
     form.querySelector("#delLine").addEventListener("click",function(){$("#dlg").close();api.del("sc_lines",id).then(reload).then(function(){toast("Line deleted")})});
   }).then(function(fd){if(!fd)return;readLineForm(fd,l,o);ensureItems(o,[l]).then(function(){return api.put("sc_lines",l)}).then(reload).then(function(){toast("Line saved")})});
 }
@@ -699,6 +701,16 @@ function piHeader(o){
     if(!fd)return;var c=Object.assign({},o,{pi_number:fv(fd,"pi_number")||null,pi_date:fv(fd,"pi_date")||null,pi_total:num(fv(fd,"pi_total")),pi_deposit:num(fv(fd,"pi_deposit")),deposit_pct:num(fv(fd,"deposit_pct")),pi_terms:fv(fd,"pi_terms")||null,updated_at:new Date().toISOString()});
     var ops=[api.put("sc_orders",c)];if(statusIdx(o.status)<2&&(c.pi_number||c.pi_total))ops.push(Promise.resolve().then(function(){}));
     Promise.all(ops).then(reload).then(function(){toast("PI details saved")});
+  });
+}
+function usePiPrices(o){
+  var L=orderLines(o.id).filter(function(l){return !(+l.unit_price)&&l.pi_price!=null&&+l.pi_price>0});if(!L.length)return;
+  var cur=o.currency||"USD",tot=r2(L.reduce(function(s,l){return s+(+l.qty||0)*l.pi_price},0));
+  openDialog("Use the PI prices on the PO?",'<p style="margin:0">'+plural(L.length,"PO line")+' have no price. Their unit price will be set to the PI price, adding '+money(tot,cur)+' to the PO total.</p>'+
+    '<div class="tablewrap" style="max-height:220px;overflow:auto"><table><tbody>'+L.map(function(l){return '<tr><td class="small muted">'+esc(l.line_no)+'</td><td class="mono">'+esc(l.sku)+'</td><td class="num small">'+qty(l.qty)+' × '+money(l.pi_price,cur)+'</td></tr>'}).join("")+'</tbody></table></div>',"Use PI prices").then(async function(ok){
+    if(!ok)return;await api.put("sc_lines",L.map(function(l){return Object.assign({},l,{unit_price:l.pi_price})}));
+    await api.put("sc_orders",Object.assign({},o,{updated_at:new Date().toISOString(),status_log:(o.status_log||[]).concat([{status:o.status,at:new Date().toISOString(),note:"PO prices set from the PI for "+plural(L.length,"line")}])}));
+    await reload();toast("PO prices updated for "+plural(L.length,"line"));
   });
 }
 function copyPI(o){
@@ -789,6 +801,7 @@ async function readPdfText(buf){
   for(var p=1;p<=doc.numPages;p++){var tc=await (await doc.getPage(p)).getTextContent();out.push(tc.items.map(function(i){return i.str}).join(" "))}
   return out.join(" ").replace(/\u00a0/g," ").replace(/\s+/g," ").replace(/([A-Za-z0-9])\s+-\s+(?=[A-Za-z0-9])/g,"$1-").replace(/([A-Za-z0-9])-\s+(?=[A-Za-z0-9])/g,"$1-");
 }
+function cleanDesc(s){return String(s||"").replace(/^\s*\*\S+\s*/,"").replace(/\s+/g," ").trim()}
 function money2(s){return s==null?null:parseFloat(String(s).replace(/,/g,""))}
 /* Reads line items from a PI or PO PDF: line number, part number, quantity, unit price, line total. */
 function parseDocLines(t){
@@ -804,7 +817,7 @@ function parseDocLines(t){
     amountRes.forEach(function(re){var g=new RegExp(re.source,"g");g.lastIndex=after;var a=g.exec(t);if(a&&a.index<limit&&(!best||a.index<best.index))best=a});
     if(!best)break;
     var sku=mm[1].replace(/--+/g,"-").replace(/-$/,"");
-    var desc=t.slice(after,best.index).replace(/\*[^*]*\*/g," ").replace(/\b\d{2}\/\d{2}\/\d{2,4}\b/g," ").replace(/\s+/g," ").trim();
+    var desc=cleanDesc(t.slice(after,best.index).replace(/\*[^*]*\*/g," ").replace(/\b\d{2}\/\d{2}\/\d{2,4}\b/g," "));
     var q,pr,tot;
     if(best.length===4){q=money2(best[1]);pr=money2(best[2]);tot=money2(best[3])}
     else{pr=money2(best[3]);tot=money2(best[4]);var c1=money2(best[1]),c2=best[2]!=null?money2(best[2]):null;
@@ -1356,6 +1369,7 @@ document.addEventListener("click",function(ev){
     case "import-lines":return importPO(o);
     case "import-pi":return importPI(o);
     case "copy-pi":return copyPI(o);
+    case "use-pi-prices":return usePiPrices(o);
     case "pi-header":return piHeader(o);
     case "po-pdf":return poPdf(o);
     case "package":return downloadPackage(o).catch(function(e){console.error(e);toast("Couldn't build the package: "+e.message,6000)});
