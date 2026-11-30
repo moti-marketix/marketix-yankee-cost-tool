@@ -221,7 +221,7 @@ function rowSup(r){return {id:r.id,name:r.name,category:r.category||"",contact:r
 function numOrNull(v){return v==null?null:+v}
 function rowExp(r){return {id:r.id,supplierId:r.supplier_id,date:r.date,amount:+r.amount,note:r.note||"",fxRate:numOrNull(r.fx_rate),localAmount:numOrNull(r.local_amount),piId:r.pi_id||"",piPart:r.pi_part||"",forecastId:r.forecast_id||"",createdAt:Date.parse(r.created_at)||0}}
 function rowFc(r){return {id:r.id,month:r.month,supplierId:r.supplier_id||"",amount:+r.amount,note:r.note||"",piId:r.pi_id||"",piPart:r.pi_part||"",status:r.status||"open",expenseId:r.expense_id||"",createdAt:Date.parse(r.created_at)||0}}
-function rowPi(r){return {id:r.id,supplierId:r.supplier_id,piNumber:r.pi_number||"",piDate:r.pi_date||"",total:+r.total,deposit:+r.deposit,depositMonth:r.deposit_month||"",balanceMonth:r.balance_month||"",note:r.note||"",createdAt:Date.parse(r.created_at)||0}}
+function rowPi(r){return {id:r.id,sourceOrderId:r.source_order_id||"",supplierId:r.supplier_id,piNumber:r.pi_number||"",piDate:r.pi_date||"",total:+r.total,deposit:+r.deposit,depositMonth:r.deposit_month||"",balanceMonth:r.balance_month||"",note:r.note||"",createdAt:Date.parse(r.created_at)||0}}
 // camelCase -> snake_case; empty ids become null
 function toDb(d){
   var o={};Object.keys(d).forEach(function(k){
@@ -706,8 +706,58 @@ function bindPiPreview(form){
     out.innerHTML='Deposit <strong>'+esc(money(d))+'</strong>, balance <strong>'+esc(money(round2(t-d)))+'</strong>. Both go to Forecast.';}
   form.querySelector('[name="total"]').addEventListener("input",calc);form.querySelector('[name="pct"]').addEventListener("input",calc);calc();
 }
+/* ---------- link with Supply & QC ---------- */
+function supKeyBk(s){return String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"")}
+function supShort(s){s=String(s||"").replace(/\s*\(.*$/,"").trim();var t=s.replace(/[,.]?\s*\b(co|company|ltd|limited|inc|llc|corp|corporation|plastics?|products?|trading)\b\.?.*$/i,"").trim();return t||s}
+function matchSupplier(name){var k=supKeyBk(name),k2=supKeyBk(supShort(name));if(!k)return null;
+  return S.suppliers.find(function(s){var x=supKeyBk(s.name);return x&&(x===k||x===k2||(x.length>=4&&k.indexOf(x)>=0)||(k2.length>=4&&x.indexOf(k2)>=0))})||null}
+function ymOf(d){return d?String(d).slice(0,7):""}
+async function pullSupplyPIs(){
+  if(!S.canWrite){toast("You have view-only access.");return}
+  toast("Reading Supply & QC…",20000);
+  var r=await sb.rpc("bk_supply_pis");
+  if(r.error){await openDialog("Couldn't reach Supply & QC",'<p style="margin:0">'+esc(/function|PGRST202|schema cache/i.test(r.error.message||"")?"The link isn't set up yet. Run the link SQL in Supabase.":(r.error.message||"Unknown error"))+'</p>',null);return}
+  var list=(r.data||[]).map(function(o){
+    var total=o.pi_total!=null?+o.pi_total:(o.lines_total!=null?+o.lines_total:0);
+    var deposit=o.pi_deposit!=null?+o.pi_deposit:round2(total*(+o.deposit_pct||0)/100);
+    var ex=S.pis.find(function(p){return p.sourceOrderId===o.id});
+    var piNo=o.pi_number||o.po_number||"";
+    var diffs=[];if(ex){if(Math.abs(ex.total-total)>0.009)diffs.push("total "+money(ex.total)+" → "+money(total));if(Math.abs(ex.deposit-deposit)>0.009)diffs.push("deposit "+money(ex.deposit)+" → "+money(deposit));if((ex.piNumber||"")!==piNo)diffs.push("PI number "+(ex.piNumber||"–")+" → "+piNo)}
+    var dep=ex?ex.depositMonth:(ymOf(o.pi_date)||yearMonth()),bal=ex?ex.balanceMonth:(ymOf(o.due_date)||shiftMonth(dep,2));
+    var sup=ex?S.suppliers.find(function(s){return s.id===ex.supplierId}):matchSupplier(o.supplier);
+    return {o:o,total:round2(total),deposit:round2(deposit),piNo:piNo,ex:ex,diffs:diffs,state:!ex?"new":diffs.length?"changed":"same",dep:dep,bal:bal,sup:sup};
+  });
+  if(!list.length){await openDialog("Get PIs from Supply & QC",'<p style="margin:0">No orders in Supply & QC have a PI yet.</p>',null);return}
+  list.sort(function(a,b){var w={changed:0,"new":1,same:2};return w[a.state]-w[b.state]});
+  var supOpts=function(x){return S.suppliers.slice().sort(function(a,b){return a.name.localeCompare(b.name)}).map(function(s){return '<option value="'+esc(s.id)+'"'+(x.sup&&x.sup.id===s.id?' selected':'')+'>'+esc(s.name)+'</option>'}).join("")+
+    (!x.sup&&x.o.supplier?'<option value="new:'+esc(supShort(x.o.supplier))+'" selected>New supplier: '+esc(supShort(x.o.supplier))+'</option>':'')};
+  var body='<p class="small muted" style="margin:0">Each ticked PI is added here with its deposit and balance on Forecast. Changed PIs update only the parts not paid yet. Amounts come from the PI; the order\'s items and files stay in Supply & QC.</p>'+
+    list.map(function(x,i){var o=x.o;
+      return '<div class="panel" style="margin:0;padding:12px'+(x.state==="changed"?';border-color:var(--warn)':'')+'"><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" name="use_'+i+'"'+(x.state==="same"?'':' checked')+'>'+
+        '<span style="flex:1"><strong>'+esc(o.po_number||"(no PO no.)")+'</strong> '+esc(o.title||"")+' <span class="tag '+(x.state==="new"?"info":x.state==="changed"?"warn":"off")+'">'+(x.state==="new"?"New":x.state==="changed"?"Changed":"Already here, no changes")+'</span>'+
+        '<span class="small" style="display:block;margin-top:2px">PI '+esc(x.piNo||"–")+', total <strong>'+money(x.total)+'</strong>, deposit '+money(x.deposit)+', balance '+money(round2(x.total-x.deposit))+'</span>'+
+        (x.diffs.length?'<span class="small" style="display:block;color:var(--warn)">'+esc(x.diffs.join("; "))+'</span>':'')+'</span></label>'+
+        (x.state!=="same"?'<div class="toolbar" style="margin:8px 0 0 26px">'+(x.ex?'':'<label class="field">Supplier<select name="sup_'+i+'">'+supOpts(x)+'</select></label>')+monthFields(x.dep,"d"+i+"_","Deposit due")+monthFields(x.bal,"b"+i+"_","Balance due")+'</div>':'')+'</div>'}).join("");
+  var fd=await openDialog("Get PIs from Supply & QC",body,"Add / update ticked PIs");if(!fd)return;
+  var todo=list.filter(function(x,i){x.i=i;return fd.get("use_"+i)});if(!todo.length)return;
+  toast("Saving "+plural(todo.length,"PI")+"…",20000);var added=0,updated=0,skipped=0,newSup={};
+  try{
+    for(var x of todo){var i=x.i,o=x.o;
+      var supId=x.ex?x.ex.supplierId:String(fd.get("sup_"+i)||"");
+      if(/^new:/.test(supId||"")){var nm=supId.slice(4);if(!newSup[nm]){var ins=await db.insert("bk_suppliers",[{name:nm,category:"",contact:"",notes:"Added from Supply & QC",createdAt:Date.now()}]);newSup[nm]=ins[0].id}supId=newSup[nm]}
+      if(!supId){toast("Choose a supplier for "+(o.po_number||"the order"));continue}
+      var pi={supplierId:supId,piNumber:x.piNo,piDate:o.pi_date||null,total:x.total,deposit:x.deposit,
+        depositMonth:fd.get("d"+i+"_y")?fd.get("d"+i+"_y")+"-"+fd.get("d"+i+"_m"):x.dep,balanceMonth:fd.get("b"+i+"_y")?fd.get("b"+i+"_y")+"-"+fd.get("b"+i+"_m"):x.bal,
+        note:"From Supply & QC: "+[o.po_number,o.title].filter(Boolean).join(", "),sourceOrderId:o.id};
+      if(x.ex){await db.update("bk_pis",x.ex.id,pi);skipped+=await savePiForecasts(x.ex.id,pi);updated++}
+      else{var pins=await db.insert("bk_pis",[pi]);await savePiForecasts(pins[0].id,pi);added++}
+    }
+  }finally{await reload()}
+  await openDialog("Supply & QC PIs saved",'<p style="margin:0">'+[added?plural(added,"PI")+" added":"",updated?plural(updated,"PI")+" updated":""].filter(Boolean).join(", ")+'. Their deposits and balances are on Forecast.</p>'+(skipped?'<p class="small muted" style="margin:0">'+plural(skipped,"part")+' already paid '+(skipped===1?"was":"were")+' left as paid.</p>':''),null);
+}
+
 function viewPI(){
-  var h='<h1>PI</h1><p class="lede">Proforma invoices. Each PI splits into a deposit and a balance, which show up on Forecast until they\'re marked paid.</p>';
+  var h='<div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start"><div><h1>PI</h1><p class="lede">Proforma invoices. Each PI splits into a deposit and a balance, which show up on Forecast until they\'re marked paid.</p></div>'+(S.canWrite?'<button class="btn" type="button" data-act="pull-supply">Get PIs from Supply &amp; QC</button>':'')+'</div>';
   if(S.canWrite){
     if(!S.suppliers.length)h+='<div class="addform">'+emptyBlock("Add a supplier first, then you can enter their PIs.","Add a supplier","goto-suppliers")+'</div>';
     else h+='<form class="addform" id="piForm"><h2>Add a PI</h2><div class="toolbar" style="margin:0">'+piFormFields()+
@@ -720,7 +770,7 @@ function viewPI(){
     list.map(function(pi){var parts=piParts(pi);
       var remaining=round2(parts.reduce(function(s,p){return s+(p.paid?0:p.amount)},0));
       tT+=pi.total;tD+=parts[0].amount;tB+=parts[1].amount;tR+=remaining;
-      return '<tr><td><strong>'+esc(pi.piNumber||"(no number)")+'</strong>'+(pi.note?'<div class="muted" style="font-size:13px">'+esc(pi.note)+'</div>':'')+'</td><td>'+esc(supName(pi.supplierId))+'</td><td style="white-space:nowrap">'+(pi.piDate?dateLabel(pi.piDate):'')+'</td>'+
+      return '<tr><td><strong>'+esc(pi.piNumber||"(no number)")+'</strong>'+(pi.sourceOrderId?' <span class="tag info" style="font-size:11px">Supply &amp; QC</span>':'')+(pi.note?'<div class="muted" style="font-size:13px">'+esc(pi.note)+'</div>':'')+'</td><td>'+esc(supName(pi.supplierId))+'</td><td style="white-space:nowrap">'+(pi.piDate?dateLabel(pi.piDate):'')+'</td>'+
         '<td class="num">'+money(pi.total)+'</td><td>'+partCell(parts[0])+'</td><td>'+partCell(parts[1])+'</td>'+
         '<td class="num">'+(remaining?money(remaining):'<span class="tag off">Fully paid</span>')+'</td>'+
         (S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-edit-pi="'+esc(pi.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-pi="'+esc(pi.id)+'">Delete</button></td>':'')+'</tr>'}).join("")+
@@ -830,6 +880,7 @@ document.addEventListener("click",function(ev){
   if(d.delExp)return deleteExpense(d.delExp);
   if(d.payFc)return markPaid(d.payFc);
   if(d.editPi)return editPi(d.editPi);
+  if(d.act==="pull-supply")return pullSupplyPIs().catch(function(e){console.error(e);openDialog("Couldn't finish",'<p style="margin:0">'+esc(e&&e.message||String(e))+'</p>',null)});
   if(d.delPi)return deletePi(d.delPi);
   if(d.editFc)return editForecast(d.editFc);
   if(d.delFc)return deleteForecast(d.delFc);
@@ -845,7 +896,7 @@ document.addEventListener("click",function(ev){
 function openDialog(title,bodyHtml,submitLabel,danger,onOpen){
   return new Promise(function(resolve){
     var dlg=$("#dlg");
-    dlg.innerHTML='<form method="dialog"><h2>'+esc(title)+'</h2>'+bodyHtml+'<div class="dlg-actions"><button class="btn ghost" value="cancel" type="button" data-close>Cancel</button><button class="btn'+(danger?' danger':'')+'" value="ok" type="submit">'+esc(submitLabel)+'</button></div></form>';
+    dlg.innerHTML='<form method="dialog"><h2>'+esc(title)+'</h2>'+bodyHtml+'<div class="dlg-actions"><button class="btn ghost" value="cancel" type="button" data-close>'+(submitLabel?'Cancel':'Close')+'</button><button class="btn'+(danger?' danger':'')+'" value="ok" type="submit">'+esc(submitLabel)+'</button></div></form>';
     var form=dlg.querySelector("form"),done=false;
     function finish(val){if(done)return;done=true;dlg.close();resolve(val)}
     dlg.querySelector("[data-close]").addEventListener("click",function(){finish(null)});
