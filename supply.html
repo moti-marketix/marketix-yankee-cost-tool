@@ -150,7 +150,7 @@ body.locked .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 30 Nov, 21:00</span>
+      <span class="small" style="opacity:.7">Version 1 Dec, 10:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -245,6 +245,7 @@ async function reload(){
   var d=await api.load();
   S.items=d.items||[];S.specs=d.specs||[];S.orders=d.orders||[];S.lines=d.lines||[];S.files=d.files||[];
   S.settings=d.settings||{};S.filesKey=d.files_key;S.loaded=true;
+  S.bkPay=[];try{var bp=await sb.rpc("sc_bk_payments",{p:PIN});if(!bp.error&&Array.isArray(bp.data))S.bkPay=bp.data}catch(e){}
   S.needsUpdate=(S.items.length&&!("supplier" in S.items[0]))||(S.specs.length&&!("issues" in S.specs[0]));render();
 }
 
@@ -272,6 +273,9 @@ function lineSpec(l){
 }
 function otherSupplierSpec(l){var it=itemBySku(l.sku);if(!it)return null;var s=specsFor(it.id).find(function(x){return x.supplier});return s?knownName(s.supplier):null}
 function supTag(sup){return sup?'<span class="tag info">'+esc(knownName(sup))+'</span>':'<span class="tag off">All suppliers</span>'}
+function bkPart(o,part){return (S.bkPay||[]).find(function(x){return x.order_id===o.id&&x.part===part})||null}
+function bkNote(o,part){var b=bkPart(o,part);if(!b)return "";
+  return b.status==="paid"?'<span class="tag ok">Paid '+esc(dateLabel(b.paid_on))+'</span>':'<span class="tag info">In Bookkeeping, due '+esc(b.month?dateLabel(b.month+"-01").replace(/^\d+\s/,""):"")+'</span>'}
 function orderLines(id){return S.lines.filter(function(l){return l.order_id===id}).sort(function(a,b){return (a.line_no||0)-(b.line_no||0)})}
 function orderFiles(id,kind){return S.files.filter(function(f){return f.order_id===id&&(!kind||f.kind===kind)}).sort(function(a,b){return String(a.created_at).localeCompare(String(b.created_at))})}
 function markets(o){return String(o.markets||"").split(/[,\/+]+/).map(function(s){return s.trim()}).filter(Boolean)}
@@ -405,7 +409,7 @@ function viewOrders(){
     list.map(function(o){var t=totals(o),ic=issueCount(o),ms=missingSpecs(o);var shownPI=o.pi_total!=null&&o.pi_total!==""?+o.pi_total:(t.hasPI?t.pi:null);
       return '<tr class="click" data-open="'+o.id+'"><td><strong>'+esc(o.po_number||"(no PO no.)")+'</strong><div class="small muted">'+esc(o.title||"")+'</div></td><td>'+esc(o.brand||"")+'</td><td>'+esc(o.markets||"")+'</td><td class="small">'+esc(o.supplier||"–")+'</td>'+
         '<td style="white-space:nowrap">'+dateLabel(o.po_date)+'</td><td style="white-space:nowrap">'+dateLabel(o.due_date)+'</td><td class="num">'+qty(t.qty)+'</td><td class="num">'+money(t.po,o.currency)+'</td><td class="num">'+(shownPI!=null?money(shownPI,o.currency):'<span class="muted">–</span>')+'</td>'+
-        '<td><span class="tag info">'+esc(statusLabel(o.status))+'</span></td><td>'+(ic?'<span class="tag bad">'+plural(ic,"PI issue")+'</span> ':(t.hasPI?(piCheck(o).length?'<span class="tag info">PI: notes to review</span> ':'<span class="tag ok">PI matches</span> '):''))+(ms?'<span class="tag warn">'+ms+' spec sheets missing</span>':'')+'</td><td class="actions"><button class="iconbtn del" type="button" data-del-order="'+o.id+'">Delete</button></td></tr>'}).join("")+
+        '<td><span class="tag info">'+esc(statusLabel(o.status))+'</span></td><td>'+(ic?'<span class="tag bad">'+plural(ic,"PI issue")+'</span> ':(t.hasPI?(piCheck(o).length?'<span class="tag info">PI: notes to review</span> ':'<span class="tag ok">PI matches</span> '):''))+(ms?'<span class="tag warn">'+ms+' spec sheets missing</span>':'')+(function(){var a=bkPart(o,"deposit"),b=bkPart(o,"balance");return (a&&a.status==="paid"?' <span class="tag ok">Deposit paid</span>':'')+(b&&b.status==="paid"?' <span class="tag ok">Balance paid</span>':'')})()+'</td><td class="actions"><button class="iconbtn del" type="button" data-del-order="'+o.id+'">Delete</button></td></tr>'}).join("")+
     '</tbody></table></div>';
   return h;
 }
@@ -429,8 +433,8 @@ function viewOrder(o){
   var dep=o.pi_deposit!=null&&o.pi_deposit!==""?+o.pi_deposit:(piTotal!=null&&o.deposit_pct?r2(piTotal*o.deposit_pct/100):null);
   h+='<div class="cards"><div class="card"><div class="k">PO total</div><div class="v">'+money(t.po,cur)+'</div><div class="s">'+plural(t.lines,"line")+', '+qty(t.qty)+' pcs</div></div>'+
     '<div class="card"><div class="k">PI total</div><div class="v">'+(piTotal!=null?money(piTotal,cur):'–')+'</div><div class="s">'+(t.hasPI?'Lines add up to '+money(t.pi,cur):'No PI yet')+'</div></div>'+
-    '<div class="card"><div class="k">Deposit</div><div class="v">'+(dep!=null?money(dep,cur):'–')+'</div><div class="s">'+(o.pi_deposit!=null&&o.pi_deposit!==""?"As stated on PI":(dep!=null?"Calculated at "+o.deposit_pct+"%":""))+'</div></div>'+
-    '<div class="card"><div class="k">Balance</div><div class="v">'+(dep!=null&&piTotal!=null?money(r2(piTotal-dep),cur):'–')+'</div></div></div>';
+    '<div class="card"><div class="k">Deposit</div><div class="v">'+(dep!=null?money(dep,cur):'–')+'</div><div class="s">'+(o.pi_deposit!=null&&o.pi_deposit!==""?"As stated on PI":(dep!=null?"Calculated at "+o.deposit_pct+"%":""))+'</div>'+(bkNote(o,"deposit")?'<div style="margin-top:4px">'+bkNote(o,"deposit")+'</div>':'')+'</div>'+
+    '<div class="card"><div class="k">Balance</div><div class="v">'+(dep!=null&&piTotal!=null?money(r2(piTotal-dep),cur):'–')+'</div>'+(bkNote(o,"balance")?'<div style="margin-top:4px">'+bkNote(o,"balance")+'</div>':(S.bkPay&&S.bkPay.length&&t.hasPI&&!bkPart(o,"deposit")?'<div class="s">Not in Bookkeeping yet</div>':''))+'</div></div>';
   // PI check
   h+='<section class="panel"><div class="head"><h2>PI check</h2><div class="toolbar" style="margin:0"><button class="btn small ghost" type="button" data-act="pi-header">PI details</button><button class="btn small ghost" type="button" data-act="import-pi">Import PI (PDF or Excel)</button><button class="btn small ghost" type="button" data-act="copy-pi">PI matches PO</button></div></div>';
   if(!t.hasPI)h+='<p class="muted small" style="margin:0">No PI yet. When it arrives, click "Import PI" and pick the PDF or Excel: the lines, totals, deposit and terms are read and checked against the PO.</p>';
