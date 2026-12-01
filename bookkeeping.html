@@ -162,6 +162,8 @@ body.auth .app{grid-template-columns:1fr}
     <div class="nav-foot">
       <span id="saveMode"></span>
       <button class="linkbtn" id="settingsBtn" type="button">Settings</button>
+      <a class="linkbtn" href="supply.html" style="text-decoration:none">Switch to Supply &amp; QC</a>
+      <button class="linkbtn" type="button" data-act="lock">Lock</button>
     </div>
   </nav>
   <main id="view" tabindex="-1"><p class="muted">Loading…</p></main>
@@ -230,26 +232,23 @@ function toDb(d){
     o[col]=(/Id$/.test(k)&&!d[k])?null:d[k];
   });return o;
 }
-// Supabase caps responses at 1000 rows, so page through with .range()
-async function fetchAll(table){
-  var out=[],from=0,size=1000;
-  for(;;){
-    var r=await sb.from(table).select("*").eq("ledger",CONFIG.LEDGER).order("created_at",{ascending:true}).order("id",{ascending:true}).range(from,from+size-1);
-    if(r.error)throw r.error;
-    out=out.concat(r.data);if(r.data.length<size)break;from+=size;
-  }
-  return out;
-}
+/* Every call carries the team PIN (shared with Supply & QC); the database checks it. */
+var PIN="";try{PIN=localStorage.getItem("elight-sc-pin")||""}catch(e){}
+function rpc(fn,args){return sb.rpc(fn,Object.assign({p:PIN},args||{})).then(function(r){
+  if(r.error){dbError(r.error);throw r.error}
+  if(r.data&&r.data.error){if(r.data.error==="pin"||r.data.error==="locked")lockOut(r.data.error);else toast("Error: "+r.data.error);var e=new Error(r.data.error);e.code=r.data.error;throw e}
+  return r.data})}
 var reloading=null,reloadAgain=false;
 async function reload(){
+  if(!PIN)return;
   if(reloading){reloadAgain=true;return reloading}
   reloading=(async function(){
     try{
-      var res=await Promise.all([fetchAll("bk_suppliers"),fetchAll("bk_expenses"),fetchAll("bk_forecasts"),fetchAll("bk_pis"),sb.from("bk_settings").select("*").eq("ledger",CONFIG.LEDGER).maybeSingle()]);
-      S.suppliers=res[0].map(rowSup);S.expenses=res[1].map(rowExp);S.forecasts=res[2].map(rowFc);S.pis=res[3].map(rowPi);
-      if(res[4].data)S.settings={currency:res[4].data.currency||"USD",localCurrency:res[4].data.local_currency||"ILS"};
-      S.ready={s:true,e:true,c:true,f:true};render();
-    }catch(e){console.error(e);
+      var d=await rpc("bk_load");
+      S.suppliers=(d.suppliers||[]).map(rowSup);S.expenses=(d.expenses||[]).map(rowExp);S.forecasts=(d.forecasts||[]).map(rowFc);S.pis=(d.pis||[]).map(rowPi);
+      if(d.settings)S.settings={currency:d.settings.currency||"USD",localCurrency:d.settings.local_currency||"ILS"};
+      S.ready={s:true,e:true,c:true,f:true};if(S.mode!=="db"){S.mode="db";store=makeSbStore()}render();
+    }catch(e){console.error(e);if(S.mode==="login")return;
       if(!(S.ready.s&&S.ready.e&&S.ready.f))$("#view").innerHTML='<div class="notice"><strong>Couldn\'t load the ledger.</strong><br>'+esc((e&&(e.message||e.code))||String(e))+(e&&e.code?' ('+esc(e.code)+')':'')+'</div>';
       else toast("Couldn't refresh the ledger. Check your connection.");
     }
@@ -257,13 +256,12 @@ async function reload(){
   await reloading;reloading=null;
   if(reloadAgain){reloadAgain=false;return reload()}
 }
+/* refresh every 30 seconds and when the tab comes back, so other people's changes show up */
+var pollTimer=null;
 function subscribeLive(){
-  var t=null;function bump(){clearTimeout(t);t=setTimeout(reload,400)}
-  var ch=sb.channel("bk-"+CONFIG.LEDGER);
-  ["bk_suppliers","bk_expenses","bk_forecasts","bk_pis","bk_settings"].forEach(function(tb){
-    ch.on("postgres_changes",{event:"*",schema:"public",table:tb,filter:"ledger=eq."+CONFIG.LEDGER},bump);
-  });
-  ch.subscribe();
+  if(pollTimer)return;
+  pollTimer=setInterval(function(){if(PIN&&!document.hidden&&!$("#dlg").open)reload()},30000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden&&PIN&&!$("#dlg").open)reload()});
 }
 function dbError(e){
   if(e.code==="23505")toast("That already exists.");
@@ -274,10 +272,9 @@ function dbError(e){
 }
 // raw writes (no reload) for multi-step operations
 var db={
-  run:function(q){return q.then(function(r){if(r.error){dbError(r.error);throw r.error}return r.data})},
-  insert:function(table,rows){return db.run(sb.from(table).insert(rows.map(function(d){return Object.assign({ledger:CONFIG.LEDGER},toDb(d))})).select("id"))},
-  update:function(table,id,d){return db.run(sb.from(table).update(toDb(d)).eq("id",id).eq("ledger",CONFIG.LEDGER))},
-  remove:function(table,ids){return db.run(sb.from(table).delete().in("id",[].concat(ids)).eq("ledger",CONFIG.LEDGER))}
+  insert:function(table,rows){return rpc("bk_insert",{tbl:table,rows:rows.map(function(d){return toDb(d)})})},
+  update:function(table,id,d){return rpc("bk_patch",{tbl:table,id:id,patch:toDb(d)})},
+  remove:function(table,ids){return rpc("bk_delete",{tbl:table,ids:[].concat(ids)})}
 };
 function makeSbStore(){
   function done(p){return p.then(function(x){return reload().then(function(){return x})})}
@@ -289,7 +286,7 @@ function makeSbStore(){
     addForecasts:function(list){return done(db.insert("bk_forecasts",list))},
     updateForecast:function(id,d){return done(db.update("bk_forecasts",id,d))},
     deleteForecast:function(id){return done(db.remove("bk_forecasts",id))},
-    saveSettings:function(d){return done(db.run(sb.from("bk_settings").upsert({ledger:CONFIG.LEDGER,currency:d.currency,local_currency:d.localCurrency})))}
+    saveSettings:function(d){return done(rpc("bk_save_settings",{s:{currency:d.currency,local_currency:d.localCurrency}}))}
   };
 }
 
@@ -358,49 +355,21 @@ function markPaid(id){
   });
 }
 
-/* ---------- sign-in ---------- */
+/* ---------- PIN (shared with Supply & QC) ---------- */
+var lockMsg="";
+function lockOut(kind){PIN="";try{localStorage.removeItem("elight-sc-pin")}catch(e){}S.mode="login";S.ready={s:false,e:false,c:false,f:false};
+  lockMsg=kind==="locked"?"Too many wrong PINs. Wait 10 minutes and try again.":kind==="pin"?"Wrong PIN.":"";render()}
 function viewLogin(){
-  return '<div class="login"><h1>Elight Bookkeeping</h1><p class="lede">Sign in with the same account you use for the Yankee cost tool.</p>'+
-    '<form id="loginForm" class="addform"><div style="display:flex;flex-direction:column;gap:12px">'+
-    '<label class="field">Email<input type="email" name="email" required autocomplete="email" placeholder="you@company.com"></label>'+
-    '<label class="field">Password<input type="password" name="password" autocomplete="current-password"></label>'+
-    '<button class="btn" type="submit" style="width:100%">Sign in</button></div></form>'+
-    '<p style="margin:0"><button class="linkbtn" type="button" id="linkLogin">Email me a sign-in link instead</button></p>'+
-    '<p class="muted" id="loginMsg" style="font-size:14px"></p></div>';
-}
-function viewNoAccess(){
-  return '<div class="login"><h1>Elight Bookkeeping</h1><p class="lede">'+esc(S_email)+' doesn\'t have access to this ledger yet. Ask Marketix to add you.</p>'+
-    '<button class="btn ghost" type="button" data-act="signout">Sign out</button></div>';
+  return '<div class="login"><h1>Elight Bookkeeping</h1><p class="lede">Enter the team PIN. It\'s the same PIN as Supply &amp; QC.</p>'+
+    '<form id="pinForm" class="addform"><label class="field">PIN<input type="password" name="pin" required autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Type the PIN"></label>'+
+    '<button class="btn" type="submit" style="margin-top:12px;width:100%">Open</button><p class="small" style="color:var(--danger);margin:10px 0 0">'+esc(lockMsg)+'</p></form></div>';
 }
 function bindLogin(){
-  var f=$("#loginForm");if(!f)return;
-  var msg=function(t){$("#loginMsg").textContent=t};
-  f.addEventListener("submit",async function(ev){ev.preventDefault();
-    var fd=new FormData(f),email=String(fd.get("email")).trim(),pw=String(fd.get("password")||"");
-    if(!pw){msg("Enter your password, or use the sign-in link below.");return}
-    var btn=f.querySelector("button");btn.disabled=true;msg("");
-    var r=await sb.auth.signInWithPassword({email:email,password:pw});
-    btn.disabled=false;
-    if(r.error)msg(/invalid/i.test(r.error.message)?"Email or password is incorrect.":"Couldn't sign in: "+r.error.message);
-  });
-  $("#linkLogin").addEventListener("click",async function(){
-    var email=String(new FormData(f).get("email")).trim();
-    if(!email||!f.email.checkValidity()){msg("Enter your email first.");f.email.focus();return}
-    var r=await sb.auth.signInWithOtp({email:email,options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}});
-    if(r.error){msg(/signup|not allowed|not found/i.test(r.error.message)?"This email doesn't have access. Ask Marketix to invite you.":"Couldn't send the link: "+r.error.message);return}
-    msg("Check your inbox. The link signs you in on this device.");
+  var f=$("#pinForm");if(!f)return;var inp=f.querySelector("[name=pin]");inp.focus();
+  f.addEventListener("submit",function(ev){ev.preventDefault();PIN=inp.value.trim();lockMsg="";var btn=f.querySelector("button");btn.disabled=true;
+    rpc("bk_load").then(function(){try{localStorage.setItem("elight-sc-pin",PIN)}catch(e){}S.mode="db";store=makeSbStore();subscribeLive();return reload()}).catch(function(){btn.disabled=false});
   });
 }
-async function startSession(session){
-  if(!session){S.mode="login";render();return}
-  S_email=session.user.email||"";
-  var r=await sb.from("bk_members").select("role").eq("ledger",CONFIG.LEDGER).maybeSingle();
-  if(r.error||!r.data){S.mode="noaccess";render();return}
-  S.canWrite=r.data.role==="editor";
-  if(S.mode!=="db"){S.mode="db";store=makeSbStore();subscribeLive()}
-  render();reload();
-}
-
 /* ---------- navigation ---------- */
 var NAV=[
   {id:"summary",label:"Summary",icon:'<path d="M3 13h4v8H3zM10 8h4v13h-4zM17 3h4v18h-4z"/>'},
@@ -415,7 +384,7 @@ function renderNav(){
   $("#navList").innerHTML=NAV.map(function(n){
     return '<li><a href="#'+n.id+'"'+(ui.view===n.id?' aria-current="page"':'')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+n.icon+'</svg>'+n.label+'</a></li>';
   }).join("");
-  $("#saveMode").textContent="Saved online, synced live";
+  $("#saveMode").textContent=PIN?"Saved online":"";
 }
 function go(view){if(location.hash!=="#"+view)location.hash=view;else route()}
 function route(){
@@ -750,7 +719,7 @@ function ymOf(d){return d?String(d).slice(0,7):""}
 async function pullSupplyPIs(){
   if(!S.canWrite){toast("You have view-only access.");return}
   toast("Reading Supply & QC…",20000);
-  var r=await sb.rpc("bk_supply_pis");
+  var r=await sb.rpc("bk_supply_pis",{p:PIN});if(!r.error&&r.data&&r.data.error)r={error:{message:r.data.error==="pin"?"Wrong PIN":r.data.error}};
   if(r.error){await openDialog("Couldn't reach Supply & QC",'<p style="margin:0">'+esc(/function|PGRST202|schema cache/i.test(r.error.message||"")?"The link isn't set up yet. Run the link SQL in Supabase.":(r.error.message||"Unknown error"))+'</p>',null);return}
   var list=(r.data||[]).map(function(o){
     var total=o.pi_total!=null?+o.pi_total:(o.lines_total!=null?+o.lines_total:0);
@@ -924,7 +893,7 @@ document.addEventListener("click",function(ev){
   if(d.act==="goto-suppliers")return go("suppliers");
   if(d.act==="clear-filters"){ui.fSupplier="";ui.fMonth="";ui.fQuery="";render();return}
   if(d.act==="export")return exportCsv();
-  if(d.act==="signout"){sb.auth.signOut();return}
+  if(d.act==="lock"){lockOut("");return}
   if(d.act==="settings"||t.id==="settingsBtn")return editSettings();
 });
 
@@ -1034,8 +1003,9 @@ route();
     $("#view").innerHTML='<p>Setup needed: add the Supabase project URL and anon key in the CONFIG block at the top of the script.</p>';return;
   }
   sb=window.supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
-  S.canWrite=true;S.mode="db";store=makeSbStore();subscribeLive();
-  render();reload();
+  S.canWrite=true;
+  if(!PIN){S.mode="login";render();return}
+  S.mode="db";store=makeSbStore();subscribeLive();render();reload();
 })();
 })();
 </script>
