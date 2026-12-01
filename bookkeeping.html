@@ -152,6 +152,8 @@ dialog h2{margin:0}
 body.auth .nav{display:none}
 body.auth .app{grid-template-columns:1fr}
 .login{max-width:420px;margin:12vh auto 0}
+tr.grp td{background:var(--rule-soft,#eef2ee)}
+tr.sub td{font-size:13.5px}
 </style>
 </head>
 <body>
@@ -221,7 +223,7 @@ var sb = null, S_email = "";
 /* ---------- storage: Supabase ---------- */
 function rowSup(r){return {id:r.id,name:r.name,category:r.category||"",contact:r.contact||"",notes:r.notes||"",createdAt:Date.parse(r.created_at)||0}}
 function numOrNull(v){return v==null?null:+v}
-function rowExp(r){return {id:r.id,supplierId:r.supplier_id,date:r.date,amount:+r.amount,note:r.note||"",fxRate:numOrNull(r.fx_rate),localAmount:numOrNull(r.local_amount),piId:r.pi_id||"",piPart:r.pi_part||"",forecastId:r.forecast_id||"",createdAt:Date.parse(r.created_at)||0}}
+function rowExp(r){return {id:r.id,supplierId:r.supplier_id,date:r.date,amount:+r.amount,note:r.note||"",fxRate:numOrNull(r.fx_rate),localAmount:numOrNull(r.local_amount),piId:r.pi_id||"",piPart:r.pi_part||"",forecastId:r.forecast_id||"",transferId:r.transfer_id||"",createdAt:Date.parse(r.created_at)||0}}
 function rowFc(r){return {id:r.id,month:r.month,supplierId:r.supplier_id||"",amount:+r.amount,note:r.note||"",piId:r.pi_id||"",piPart:r.pi_part||"",status:r.status||"open",expenseId:r.expense_id||"",createdAt:Date.parse(r.created_at)||0}}
 function rowPi(r){return {id:r.id,sourceOrderId:r.source_order_id||"",supplierId:r.supplier_id,piNumber:r.pi_number||"",piDate:r.pi_date||"",total:+r.total,deposit:+r.deposit,depositMonth:r.deposit_month||"",balanceMonth:r.balance_month||"",note:r.note||"",createdAt:Date.parse(r.created_at)||0}}
 // camelCase -> snake_case; empty ids become null
@@ -528,8 +530,16 @@ function viewExpenses(){
   if(!S.expenses.length)return h+'<div class="panel">'+emptyBlock("No expenses logged yet.")+'</div>';
   if(!list.length)return h+'<div class="panel">'+emptyBlock("No expenses match these filters.","Clear filters","clear-filters")+'</div>';
   h+='<p class="count">'+plural(list.length,"expense")+', '+money(sum(list))+' total</p><div class="tablewrap"><table><thead><tr><th>Date</th><th>Supplier</th><th>Note</th><th class="num">Amount</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
-    list.map(function(e){return '<tr><td style="white-space:nowrap">'+dateLabel(e.date)+'</td><td>'+esc(supName(e.supplierId))+'</td><td>'+(e.piId?'<span class="tag pi">'+esc(piLabel(e.piId,e.piPart))+'</span> ':'')+'<span class="muted">'+esc(e.note||"")+'</span></td><td class="num">'+money(e.amount)+'</td>'+
-      (S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-edit-exp="'+esc(e.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-exp="'+esc(e.id)+'">Delete</button></td>':'')+'</tr>'}).join("")+
+    (function(){var done={},out="";
+      function row(e,sub){return '<tr'+(sub?' class="sub"':'')+'><td style="white-space:nowrap'+(sub?';padding-left:26px':'')+'">'+(sub?'':dateLabel(e.date))+'</td><td>'+(sub?'':esc(supName(e.supplierId)))+'</td><td>'+(e.piId?'<span class="tag pi">'+esc(piLabel(e.piId,e.piPart))+'</span> ':'')+'<span class="muted">'+esc(sub?(e.piId?"":(S.forecasts.find(function(f){return f.id===e.forecastId})||{}).note||""):(e.note||""))+'</span></td><td class="num">'+money(e.amount)+'</td>'+
+        (S.canWrite?'<td class="actions">'+(!sub&&!e.forecastId&&!e.transferId?'<button class="iconbtn" type="button" data-split-exp="'+esc(e.id)+'">Split across POs</button>':'')+'<button class="iconbtn" type="button" data-edit-exp="'+esc(e.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-exp="'+esc(e.id)+'">Delete</button></td>':'')+'</tr>'}
+      list.forEach(function(e){if(done[e.id])return;
+        if(e.transferId){var parts=list.filter(function(x){return x.transferId===e.transferId});if(parts.length>1||S.expenses.filter(function(x){return x.transferId===e.transferId}).length>1){
+          parts.forEach(function(x){done[x.id]=1});var all=S.expenses.filter(function(x){return x.transferId===e.transferId}),tot=round2(all.reduce(function(s,x){return s+x.amount},0));
+          out+='<tr class="grp"><td style="white-space:nowrap">'+dateLabel(e.date)+'</td><td>'+esc(supName(e.supplierId))+'</td><td><strong>Transfer</strong> split across '+plural(all.length,"line")+' <span class="muted">'+esc(e.note||"")+'</span></td><td class="num"><strong>'+money(tot)+'</strong></td>'+(S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-unsplit="'+esc(e.transferId)+'">Undo split</button></td>':'')+'</tr>';
+          parts.forEach(function(x){out+=row(x,true)});return}}
+        done[e.id]=1;out+=row(e,false)});
+      return out})()+
     '<tr class="sum"><td colspan="3">Total</td><td class="num"><span>'+money(sum(list))+'</span></td>'+(S.canWrite?'<td></td>':'')+'</tr></tbody></table></div>';
   return h;
 }
@@ -603,40 +613,85 @@ function fcSupplierOptions(sel){
 }
 function fcSource(f){return (f.piId?'<span class="tag pi">'+esc(piLabel(f.piId,f.piPart))+'</span> ':'')+'<span class="muted">'+esc(f.note||"")+'</span>'}
 /* one bank transfer covering several open forecasts (e.g. deposits for a few PIs) */
+/* ---------- transfers: one bank payment split across several PO/PI lines ---------- */
+function newUuid(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,function(c){var r=Math.random()*16|0;return (c==="x"?r:(r&3|8)).toString(16)})}
+function fcLabel(f){return f.piId?piLabel(f.piId,f.piPart):(f.note||"Forecast")}
+async function saveTransfer(parts,o){
+  var tid=newUuid();
+  for(var i=0;i<parts.length;i++){var f=parts[i].f,amt=parts[i].amount;
+    var ins=await db.insert("bk_expenses",[{supplierId:f.supplierId||o.supplierId,date:o.date,amount:amt,fxRate:null,localAmount:null,note:o.note,piId:f.piId||"",piPart:f.piPart||"",forecastId:f.id,transferId:tid}]);
+    await db.update("bk_forecasts",f.id,{status:"paid",expenseId:ins[0].id,paidAt:new Date().toISOString()});
+  }
+  return tid;
+}
+/* rows of open forecasts with a tick box and an editable amount each; returns a reader */
+function allocRows(cands,ticked,fixedTotal){
+  return '<div class="tablewrap" style="max-height:280px;overflow:auto"><table><thead><tr><th></th><th>Month</th><th>Supplier</th><th>For</th><th class="num">Open</th><th class="num">Paid now</th></tr></thead><tbody>'+
+    cands.map(function(f,i){var on=!!ticked[f.id];return '<tr><td><input type="checkbox" data-al="'+i+'"'+(on?' checked':'')+'></td><td class="small" style="white-space:nowrap">'+esc(monthLabel(f.month))+'</td><td class="small">'+esc(fcName(f.supplierId))+'</td><td class="small">'+esc(fcLabel(f))+'</td><td class="num small">'+money(f.amount)+'</td>'+
+      '<td class="num"><input type="number" step="0.01" min="0" data-am="'+i+'" value="'+(on?(+f.amount).toFixed(2):"")+'" style="width:120px;text-align:right"'+(on?'':' disabled')+'></td></tr>'}).join("")+
+    '</tbody></table></div><div class="fxcalc" id="alSum"></div>';
+}
+function bindAlloc(form,cands,fixedTotal){
+  var sum=function(){var s=0;cands.forEach(function(f,i){var c=form.querySelector('[data-al="'+i+'"]'),a=form.querySelector('[data-am="'+i+'"]');if(c.checked)s+=parseFloat(a.value)||0});return round2(s)};
+  var btn=form.querySelector('button[type="submit"]');
+  function upd(){var s=sum(),n=cands.filter(function(f,i){return form.querySelector('[data-al="'+i+'"]').checked}).length,box=form.querySelector("#alSum");
+    if(fixedTotal!=null){var rem=round2(fixedTotal-s);box.innerHTML='Split '+esc(money(s))+' of <strong>'+esc(money(fixedTotal))+'</strong> across '+plural(n,"line")+(Math.abs(rem)>0.004?' <span style="color:var(--danger)">('+esc(money(Math.abs(rem)))+(rem>0?' still to assign':' too much')+')</span>':' <span class="tag ok">matches the transfer</span>');
+      btn.disabled=!n||Math.abs(rem)>0.004}
+    else{box.innerHTML='Transfer total: <strong>'+esc(money(s))+'</strong> for '+plural(n,"line");btn.disabled=!n||s<=0}}
+  form.addEventListener("change",function(ev){var c=ev.target.closest("[data-al]");if(c){var a=form.querySelector('[data-am="'+c.dataset.al+'"]');a.disabled=!c.checked;if(c.checked&&!a.value)a.value=(+cands[+c.dataset.al].amount).toFixed(2);if(!c.checked)a.value=""}upd()});
+  form.addEventListener("input",upd);upd();
+  return function(){return cands.map(function(f,i){return {f:f,on:form.querySelector('[data-al="'+i+'"]').checked,amount:round2(parseFloat(form.querySelector('[data-am="'+i+'"]').value)||0)}}).filter(function(x){return x.on&&x.amount>0})};
+}
+/* Forecast > tick lines > Pay together: type the amount for each PO; the total is the transfer */
 function payCombined(){
   var sel=S.forecasts.filter(function(f){return ui.fcSel[f.id]&&f.status!=="paid"});if(!sel.length)return;
   sel.sort(function(a,b){return a.month.localeCompare(b.month)});
-  var sum=round2(sel.reduce(function(s,f){return s+(+f.amount||0)},0)),cur=S.settings.currency||"USD",loc=S.settings.localCurrency||"ILS";
-  var noSup=sel.some(function(f){return !f.supplierId}),sups=uniqArr(sel.map(function(f){return f.supplierId}).filter(Boolean));
-  function label(f){return (f.piId?piLabel(f.piId,f.piPart):(f.note||"Forecast"))}
-  var body='<p class="small muted" style="margin:0">One transfer that pays all of these. Each line is marked paid and gets its share of the amount, so every PI shows its own payment.</p>'+
-    (sups.length>1?'<p class="small" style="margin:0;color:var(--warn)">These lines are for '+sups.length+' different suppliers.</p>':'')+
-    '<div class="tablewrap" style="max-height:220px;overflow:auto"><table><tbody>'+sel.map(function(f,i){return '<tr><td class="small">'+esc(monthLabel(f.month))+'</td><td class="small">'+esc(fcName(f.supplierId))+'</td><td class="small">'+esc(label(f))+'</td><td class="num small">'+money(f.amount)+'</td><td class="num small" id="alloc_'+i+'"></td></tr>'}).join("")+
-    '<tr class="sum"><td colspan="3">Total of these lines</td><td class="num">'+money(sum)+'</td><td></td></tr></tbody></table></div>'+
+  var ticked={};sel.forEach(function(f){ticked[f.id]=1});
+  var noSup=sel.some(function(f){return !f.supplierId}),sups=uniqArr(sel.map(function(f){return f.supplierId}).filter(Boolean)),read=null;
+  var body='<p class="small muted" style="margin:0">One bank transfer. Enter what was paid for each line; the total is the transfer amount. Each line is marked paid with its own amount, so every PO shows its payment.</p>'+
+    (sups.length>1?'<p class="small" style="margin:0;color:var(--warn)">These lines are for '+sups.length+' different suppliers.</p>':'')+allocRows(sel,ticked,null)+
     (noSup?'<label class="field">Supplier for the general lines<select name="supplierId" required>'+supplierOptions(sups[0]||"",false)+'</select></label>':'')+
-    '<div class="toolbar" style="margin:0"><label class="field grow">Payment date<input type="date" name="date" required value="'+todayISO()+'"></label>'+
-    '<label class="field grow">Amount actually paid ('+cur+')<input type="number" name="amount" required step="0.01" min="0" inputmode="decimal" value="'+sum+'"></label></div>'+
-    '<div class="fxcalc" id="fxCalc"></div>'+
-    '<label class="field">Bank reference or note<input name="note" maxlength="200" placeholder="e.g. transfer ref, which PIs"></label>';
-  function alloc(total){var out=[],acc=0;sel.forEach(function(f,i){var a=i===sel.length-1?round2(total-acc):round2(sum?total*(+f.amount||0)/sum:total/sel.length);acc=round2(acc+a);out.push(a)});return out}
-  openDialog("Pay "+plural(sel.length,"line")+" with one payment",body,"Confirm payment",false,function(form){
-    var a=form.querySelector('[name="amount"]');
-    function calc(){var t=parseFloat(a.value),al=t>=0?alloc(round2(t)):[];
-      sel.forEach(function(f,i){var c=form.querySelector("#alloc_"+i);c.innerHTML=t>=0&&Math.abs(t-sum)>0.004?'<strong>'+money(al[i])+'</strong>':''});
-      var fc=form.querySelector("#fxCalc");fc.style.display=t>=0&&Math.abs(t-sum)>0.004?"":"none";
-      fc.innerHTML=t>=0&&Math.abs(t-sum)>0.004?'<span class="small">Differs from the lines by '+esc(money(round2(t-sum)))+'; split across them in proportion (bold column).</span>':'';}
-    a.addEventListener("input",calc);calc();setTimeout(function(){a.focus();a.select()},0);
-  }).then(async function(fd){
-    if(!fd)return;var total=round2(parseFloat(fd.get("amount"))),date=String(fd.get("date")),ref=String(fd.get("note")||"").trim(),gsup=String(fd.get("supplierId")||"");
-    var al=alloc(total),tag="Combined payment"+(ref?" ("+ref+")":"")+": "+plural(sel.length,"line")+", "+money(total);
-    toast("Saving…",20000);
-    try{
-      for(var i=0;i<sel.length;i++){var f=sel[i];
-        var ins=await db.insert("bk_expenses",[{supplierId:f.supplierId||gsup,date:date,amount:al[i],fxRate:null,localAmount:null,note:tag,piId:f.piId||"",piPart:f.piPart||"",forecastId:f.id}]);
-        await db.update("bk_forecasts",f.id,{status:"paid",expenseId:ins[0].id,paidAt:new Date().toISOString()});
-      }
-    }finally{ui.fcSel={};await reload()}
-    toast("Paid: "+plural(sel.length,"line")+", "+money(total)+" moved to expenses",4000);
+    '<div class="toolbar" style="margin:0"><label class="field grow">Payment date<input type="date" name="date" required value="'+todayISO()+'"></label><label class="field grow">Bank reference or note<input name="note" maxlength="200" placeholder="e.g. transfer ref"></label></div>';
+  openDialog("Pay "+plural(sel.length,"line")+" with one transfer",body,"Confirm payment",false,function(form){read=bindAlloc(form,sel,null)}).then(async function(fd){
+    if(!fd)return;var parts=read();if(!parts.length)return;var total=round2(parts.reduce(function(s,x){return s+x.amount},0));
+    var ref=String(fd.get("note")||"").trim();toast("Saving…",20000);
+    try{await saveTransfer(parts,{date:String(fd.get("date")),note:"Transfer"+(ref?" ("+ref+")":"")+": "+money(total)+" for "+plural(parts.length,"line"),supplierId:String(fd.get("supplierId")||"")})}
+    finally{ui.fcSel={};await reload()}
+    toast("Paid: "+money(total)+" across "+plural(parts.length,"line"),4000);
+  });
+}
+/* Expenses > a payment already recorded > Split across POs */
+function splitExpense(id){
+  var e=S.expenses.find(function(x){return x.id===id});if(!e)return;
+  var cands=S.forecasts.filter(function(f){return f.status!=="paid"}).sort(function(a,b){return (a.supplierId===e.supplierId?0:1)-(b.supplierId===e.supplierId?0:1)||(a.piPart==="deposit"?0:1)-(b.piPart==="deposit"?0:1)||a.month.localeCompare(b.month)});
+  if(!cands.length){toast("There are no open forecasts or PI parts to split this payment across.",4000);return}
+  // pre-tick the same supplier's open deposits when they add up to the payment exactly
+  var ticked={},dep=cands.filter(function(f){return f.supplierId===e.supplierId&&f.piPart==="deposit"}),ds=round2(dep.reduce(function(s,f){return s+(+f.amount||0)},0));
+  if(dep.length&&Math.abs(ds-e.amount)<0.005)dep.forEach(function(f){ticked[f.id]=1});
+  var read=null;
+  var body='<p style="margin:0">'+esc(dateLabel(e.date))+', '+esc(supName(e.supplierId))+', <strong>'+money(e.amount)+'</strong>'+(e.note?' <span class="muted">'+esc(e.note)+'</span>':'')+'</p>'+
+    '<p class="small muted" style="margin:0">Tick the PO/PI lines this transfer paid and enter the amount for each. It has to add up to the transfer. Each line is then marked paid, and the payment shows as one transfer with its parts.</p>'+
+    (Object.keys(ticked).length?'<p class="small" style="margin:0"><span class="tag ok">Found a match</span> The open deposits for '+esc(supName(e.supplierId))+' add up to exactly this amount, so they are ticked.</p>':'')+
+    allocRows(cands,ticked,e.amount);
+  openDialog("Split this payment across POs",body,"Split payment",false,function(form){read=bindAlloc(form,cands,e.amount)}).then(async function(fd){
+    if(!fd)return;var parts=read();var total=round2(parts.reduce(function(s,x){return s+x.amount},0));if(!parts.length||Math.abs(total-e.amount)>0.004)return;
+    toast("Splitting…",20000);
+    try{await saveTransfer(parts,{date:e.date,note:e.note||("Transfer: "+money(total)),supplierId:e.supplierId});await db.remove("bk_expenses",e.id)}
+    finally{await reload()}
+    toast("Split into "+plural(parts.length,"part")+"; each line is marked paid",4000);
+  });
+}
+/* put a transfer back to one unassigned payment */
+function unsplitTransfer(tid){
+  var parts=S.expenses.filter(function(x){return x.transferId===tid});if(!parts.length)return;
+  var total=round2(parts.reduce(function(s,x){return s+x.amount},0)),e=parts[0];
+  openDialog("Undo this split?",'<p style="margin:0">The '+plural(parts.length,"part")+' go back to one payment of '+money(total)+' on '+esc(dateLabel(e.date))+', and the lines they paid become open again.</p>',"Undo split",true).then(async function(ok){
+    if(!ok)return;toast("Undoing…",20000);
+    try{for(var p of parts){if(p.forecastId&&S.forecasts.some(function(f){return f.id===p.forecastId}))await db.update("bk_forecasts",p.forecastId,{status:"open",expenseId:"",paidAt:null})}
+      await db.remove("bk_expenses",parts.map(function(p){return p.id}));
+      await db.insert("bk_expenses",[{supplierId:e.supplierId,date:e.date,amount:total,note:e.note}]);}
+    finally{await reload()}
+    toast("Split undone",3000);
   });
 }
 function uniqArr(a){var s={};return a.filter(function(x){if(s[x])return false;s[x]=1;return true})}
@@ -658,7 +713,7 @@ function viewForecast(){
   if(!list.length)return h+'<div class="panel">'+emptyBlock(ui.fcShow==="all"?"No forecasts for this period.":"No open forecasts for this period.")+'</div>';
   var openTot=0,openN=0;
   var selF=S.forecasts.filter(function(f){return ui.fcSel[f.id]&&f.status!=="paid"});
-  if(S.canWrite)h+='<div class="toolbar" style="min-height:34px">'+(selF.length?'<span class="small"><strong>'+plural(selF.length,"line")+' selected</strong>, '+money(round2(selF.reduce(function(s,f){return s+(+f.amount||0)},0)))+'</span><button class="btn small" type="button" data-act="pay-combined">Pay together with one payment</button><button class="iconbtn" type="button" data-act="clear-fcsel">Clear</button>':'<span class="small muted">Paying several lines with one transfer? Tick them, then "Pay together".</span>')+'</div>';
+  if(S.canWrite)h+='<div class="toolbar" style="min-height:34px">'+(selF.length?'<span class="small"><strong>'+plural(selF.length,"line")+' selected</strong>, '+money(round2(selF.reduce(function(s,f){return s+(+f.amount||0)},0)))+'</span><button class="btn small" type="button" data-act="pay-combined">Pay together with one payment</button><button class="iconbtn" type="button" data-act="clear-fcsel">Clear</button>':'<span class="small muted">Paying several POs with one transfer? Tick them, then "Pay together".</span>')+'</div>';
   h+='<div class="tablewrap"><table><thead><tr>'+(S.canWrite?'<th style="width:28px"></th>':'')+'<th>Month</th><th>Supplier</th><th>Source</th><th class="num">Forecast</th><th>Status</th><th class="num">Paid</th><th class="num">Difference</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
     list.map(function(f){var paid=f.status==="paid",e=paid?S.expenses.find(function(x){return x.id===f.expenseId}):null;
       if(!paid){openTot+=+f.amount||0;openN++}
@@ -879,6 +934,8 @@ document.addEventListener("click",function(ev){
   if(d.month){ui.fMonth=d.month;ui.fSupplier="";ui.fQuery="";go("expenses");return}
   if(d.editSup)return editSupplier(d.editSup);
   if(d.delSup)return deleteSupplier(d.delSup);
+  if(d.splitExp)return splitExpense(d.splitExp);
+  if(d.unsplit)return unsplitTransfer(d.unsplit);
   if(d.editExp)return editExpense(d.editExp);
   if(d.delExp)return deleteExpense(d.delExp);
   if(d.payFc)return markPaid(d.payFc);
