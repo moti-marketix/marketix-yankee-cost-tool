@@ -151,7 +151,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 1 Dec, 14:00</span>
+      <span class="small" style="opacity:.7">Version 1 Dec, 16:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -276,7 +276,7 @@ function otherSupplierSpec(l){var it=itemBySku(l.sku);if(!it)return null;var s=s
 function supTag(sup){return sup?'<span class="tag info">'+esc(knownName(sup))+'</span>':'<span class="tag off">All suppliers</span>'}
 function bkPart(o,part){return (S.bkPay||[]).find(function(x){return x.order_id===o.id&&x.part===part})||null}
 function bkNote(o,part){var b=bkPart(o,part);if(!b)return "";
-  return b.status==="paid"?'<span class="tag ok">Paid '+esc(dateLabel(b.paid_on))+'</span>':'<span class="tag info">In Bookkeeping, due '+esc(b.month?dateLabel(b.month+"-01").replace(/^\d+\s/,""):"")+'</span>'}
+  return b.status==="paid"?'<span class="tag ok">Paid '+(b.paid_amount!=null?esc(money(b.paid_amount))+' on ':'')+esc(dateLabel(b.paid_on))+'</span>'+(b.transfer_parts>1?'<div class="s" style="margin-top:3px">Part of a '+esc(money(b.transfer_total))+' transfer ('+b.transfer_parts+' POs)</div>':''):'<span class="tag info">In Bookkeeping, due '+esc(b.month?dateLabel(b.month+"-01").replace(/^\d+\s/,""):"")+'</span>'}
 function orderLines(id){return S.lines.filter(function(l){return l.order_id===id}).sort(function(a,b){return (a.line_no||0)-(b.line_no||0)})}
 function orderFiles(id,kind){return S.files.filter(function(f){return f.order_id===id&&(!kind||f.kind===kind)}).sort(function(a,b){return String(a.created_at).localeCompare(String(b.created_at))})}
 function markets(o){return String(o.markets||"").split(/[,\/+]+/).map(function(s){return s.trim()}).filter(Boolean)}
