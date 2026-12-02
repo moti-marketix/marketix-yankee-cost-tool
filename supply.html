@@ -152,7 +152,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 2 Dec, 19:00</span>
+      <span class="small" style="opacity:.7">Version 2 Dec, 19:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -1040,18 +1040,27 @@ function toISODate(s){
 function pickFile(accept){return new Promise(function(res){var i=document.createElement("input");i.type="file";i.accept=accept||"";i.onchange=function(){res(i.files[0]||null)};i.click()})}
 function readBuf(f){return f.arrayBuffer?f.arrayBuffer():new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(r.result)};r.onerror=rej;r.readAsArrayBuffer(f)})}
 /* One file with a quantity column per market (USA qty, CANADA qty...) becomes one order per market */
+/* next free PO numbers in the existing sequence (PO260006 -> PO260007, PO260008...) */
+function nextPoNumbers(n){
+  var best=null;S.orders.forEach(function(o){var m=String(o.po_number||"").match(/^(.*?)(\d+)$/);if(!m)return;var v=+m[2];if(!best||v>best.v||(v===best.v&&m[2].length>best.w))best={p:m[1],v:v,w:m[2].length}});
+  if(!best)best={p:"PO"+String(new Date().getFullYear()).slice(2),v:0,w:4};
+  var out=[],v=best.v,taken={};S.orders.forEach(function(o){taken[String(o.po_number||"").toUpperCase()]=1});
+  while(out.length<n){v++;var s=best.p+String(v).padStart(best.w,"0");if(!taken[s.toUpperCase()])out.push(s)}
+  return out;
+}
 function splitMarketsOf(p){var ks={};p.rows.forEach(function(x){if(x.qty_split)Object.keys(x.qty_split).forEach(function(k){if(+x.qty_split[k])ks[k]=1})});return Object.keys(ks)}
 function rowsForMarket(rows,k){return rows.filter(function(x){return x.qty_split&&+x.qty_split[k]>0}).map(function(x,i){return Object.assign({},x,{qty:+x.qty_split[k],qty_split:null,line_no:i+1})})}
 async function importPOByMarket(p,f,mk){
   var base=(p.meta.title||String(f.name).replace(/\.[^.]+$/,"")).split(/\s+[—–]\s+/)[0].replace(/\s*\((usa|us|ca|canada|eu)[^)]*\)/ig,"").replace(/\s+/g," ").trim();
   var parts=mk.map(function(k){var rs=rowsForMarket(p.rows,k);return {k:k,rows:rs,pcs:rs.reduce(function(s,x){return s+(+x.qty||0)},0),tot:r2(rs.reduce(function(s,x){return s+(+x.qty||0)*(+x.unit_price||0)},0))}});
+  var sugg=p.meta.poNumber?parts.map(function(x){return p.meta.poNumber+(parts.length>1?"-"+x.k:"")}):nextPoNumbers(parts.length);
   var poDate=/^\d{4}-\d\d-\d\d/.test(p.meta.poDate||"")?String(p.meta.poDate).slice(0,10):todayISO(),due=p.rows.map(function(x){return toISODate(x.required_delivery)}).filter(Boolean).sort().pop()||"";
   var body='<p style="margin:0">'+esc(f.name)+' has a quantity column for each market, so it becomes <strong>'+plural(parts.length,"separate order")+'</strong>, one per market. Each order only gets the lines with a quantity for that market; prices are the same.</p>'+
     '<div class="tablewrap"><table><thead><tr><th>Market</th><th class="num">Lines</th><th class="num">Pcs</th><th class="num">Total</th><th>PO number</th><th>Title</th></tr></thead><tbody>'+parts.map(function(x,i){
-      return '<tr><td><strong>'+esc(x.k)+'</strong></td><td class="num">'+x.rows.length+'</td><td class="num">'+qty(x.pcs)+'</td><td class="num">'+money(x.tot,p.meta.currency||"USD")+'</td><td><input name="po_'+i+'" value="'+esc(p.meta.poNumber?p.meta.poNumber+(parts.length>1?"-"+x.k:""):"")+'" placeholder="PO number" style="width:130px"></td><td><input name="t_'+i+'" value="'+esc(base+" - "+x.k)+'" style="width:240px"></td></tr>'}).join("")+
+      return '<tr><td><strong>'+esc(x.k)+'</strong></td><td class="num">'+x.rows.length+'</td><td class="num">'+qty(x.pcs)+'</td><td class="num">'+money(x.tot,p.meta.currency||"USD")+'</td><td><input name="po_'+i+'" value="'+esc(sugg[i])+'" placeholder="PO number" style="width:130px"></td><td><input name="t_'+i+'" value="'+esc(base+" - "+x.k)+'" style="width:240px"></td></tr>'}).join("")+
     '<tr class="sum"><td>Total</td><td class="num">'+p.rows.length+' in file</td><td class="num">'+qty(parts.reduce(function(s,x){return s+x.pcs},0))+'</td><td class="num">'+money(r2(parts.reduce(function(s,x){return s+x.tot},0)),p.meta.currency||"USD")+'</td><td colspan="2"></td></tr></tbody></table></div>'+
     row(inputF("Supplier","supplier",p.meta.supplier||"","text",'list="supLS"'),inputF("PO date","po_date",poDate,"date"),inputF("Due date","due_date",due,"date"))+'<datalist id="supLS">'+supOptions()+'</datalist>'+
-    '<p class="small muted" style="margin:0">The file is attached to each order under Files. You can still edit each order afterwards.</p>';
+    '<p class="small muted" style="margin:0">'+(p.meta.poNumber?'PO numbers are based on the number in the file.':'The file has no PO number, so the next free numbers in your sequence are suggested.')+' The file is attached to each order under Files. You can still edit each order afterwards.</p>';
   var fd=await openDialog("Create one order per market",body,"Create "+plural(parts.length,"order"));if(!fd)return;
   toast("Creating orders…",30000);var made=[],now=new Date().toISOString();
   for(var i=0;i<parts.length;i++){var x=parts[i];
@@ -1071,7 +1080,8 @@ async function importPOByMarket(p,f,mk){
 async function importPO(o){
   var f=await pickFile(".pdf,.xlsx,.xls,.csv");if(!f)return;var p;
   try{p=await readOrderDoc(f)}catch(e){await openDialog("Couldn't read the PO",'<p style="margin:0">'+esc(e.message)+'</p>',null);return}
-  if(!p.meta.poNumber){var fm=String(f.name||"").match(/PO[-_\s#]?(\d{4,})/i);if(fm)p.meta.poNumber="PO"+fm[1]}
+  if(!p.meta.poNumber){var fm=String(f.name||"").match(/PO[-_\s#]?(\d{5,})(?!\d)/i);if(fm)p.meta.poNumber="PO"+fm[1]}
+  var mkFirst=splitMarketsOf(p);if(!o&&mkFirst.length<=1&&!p.meta.poNumber)p.meta.poNumber=nextPoNumbers(1)[0];
   if(!p.meta.title&&p.meta.noHeader)p.meta.title=String(f.name||"").replace(/\.[^.]+$/,"").replace(/[_]+/g," ");
   var mk=splitMarketsOf(p);
   if(!o&&mk.length>1)return importPOByMarket(p,f,mk);
