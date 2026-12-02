@@ -152,7 +152,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 2 Dec, 16:30</span>
+      <span class="small" style="opacity:.7">Version 2 Dec, 18:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -1039,11 +1039,43 @@ function toISODate(s){
 }
 function pickFile(accept){return new Promise(function(res){var i=document.createElement("input");i.type="file";i.accept=accept||"";i.onchange=function(){res(i.files[0]||null)};i.click()})}
 function readBuf(f){return f.arrayBuffer?f.arrayBuffer():new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(r.result)};r.onerror=rej;r.readAsArrayBuffer(f)})}
+/* One file with a quantity column per market (USA qty, CANADA qty...) becomes one order per market */
+function splitMarketsOf(p){var ks={};p.rows.forEach(function(x){if(x.qty_split)Object.keys(x.qty_split).forEach(function(k){if(+x.qty_split[k])ks[k]=1})});return Object.keys(ks)}
+function rowsForMarket(rows,k){return rows.filter(function(x){return x.qty_split&&+x.qty_split[k]>0}).map(function(x,i){return Object.assign({},x,{qty:+x.qty_split[k],qty_split:null,line_no:i+1})})}
+async function importPOByMarket(p,f,mk){
+  var base=(p.meta.title||String(f.name).replace(/\.[^.]+$/,"")).split(/\s+[—–]\s+/)[0].replace(/\s*\((usa|us|ca|canada|eu)[^)]*\)/ig,"").replace(/\s+/g," ").trim();
+  var parts=mk.map(function(k){var rs=rowsForMarket(p.rows,k);return {k:k,rows:rs,pcs:rs.reduce(function(s,x){return s+(+x.qty||0)},0),tot:r2(rs.reduce(function(s,x){return s+(+x.qty||0)*(+x.unit_price||0)},0))}});
+  var poDate=/^\d{4}-\d\d-\d\d/.test(p.meta.poDate||"")?String(p.meta.poDate).slice(0,10):todayISO(),due=p.rows.map(function(x){return toISODate(x.required_delivery)}).filter(Boolean).sort().pop()||"";
+  var body='<p style="margin:0">'+esc(f.name)+' has a quantity column for each market, so it becomes <strong>'+plural(parts.length,"separate order")+'</strong>, one per market. Each order only gets the lines with a quantity for that market; prices are the same.</p>'+
+    '<div class="tablewrap"><table><thead><tr><th>Market</th><th class="num">Lines</th><th class="num">Pcs</th><th class="num">Total</th><th>PO number</th><th>Title</th></tr></thead><tbody>'+parts.map(function(x,i){
+      return '<tr><td><strong>'+esc(x.k)+'</strong></td><td class="num">'+x.rows.length+'</td><td class="num">'+qty(x.pcs)+'</td><td class="num">'+money(x.tot,p.meta.currency||"USD")+'</td><td><input name="po_'+i+'" value="'+esc(p.meta.poNumber?p.meta.poNumber+(parts.length>1?"-"+x.k:""):"")+'" placeholder="PO number" style="width:130px"></td><td><input name="t_'+i+'" value="'+esc(base+" - "+x.k)+'" style="width:240px"></td></tr>'}).join("")+
+    '<tr class="sum"><td>Total</td><td class="num">'+p.rows.length+' in file</td><td class="num">'+qty(parts.reduce(function(s,x){return s+x.pcs},0))+'</td><td class="num">'+money(r2(parts.reduce(function(s,x){return s+x.tot},0)),p.meta.currency||"USD")+'</td><td colspan="2"></td></tr></tbody></table></div>'+
+    row(inputF("Supplier","supplier",p.meta.supplier||"","text",'list="supLS"'),inputF("PO date","po_date",poDate,"date"),inputF("Due date","due_date",due,"date"))+'<datalist id="supLS">'+supOptions()+'</datalist>'+
+    '<p class="small muted" style="margin:0">The file is attached to each order under Files. You can still edit each order afterwards.</p>';
+  var fd=await openDialog("Create one order per market",body,"Create "+plural(parts.length,"order"));if(!fd)return;
+  toast("Creating orders…",30000);var made=[],now=new Date().toISOString();
+  for(var i=0;i<parts.length;i++){var x=parts[i];
+    var o=blank("sc_orders",{brand:p.rows.some(function(r){return /^EC-/i.test(r.sku)})?"Evercover":"Yankee",currency:p.meta.currency||"USD",status:"draft",deposit_pct:S.settings.default_deposit||20,
+      po_number:fv(fd,"po_"+i)||null,title:fv(fd,"t_"+i)||null,markets:x.k,supplier:fv(fd,"supplier")?knownName(fv(fd,"supplier")):null,po_date:fv(fd,"po_date")||poDate,due_date:fv(fd,"due_date")||null,
+      notes:p.meta.notes&&p.meta.notes.length?p.meta.notes.join("\n"):null,status_log:[{status:"draft",at:now,note:"Created from "+f.name+" ("+x.k+" quantities)"}]});
+    await api.put("sc_orders",o);
+    var lines=x.rows.map(function(r){return blank("sc_lines",Object.assign({order_id:o.id},r))});
+    for(var j=0;j<lines.length;j+=100)await api.put("sc_lines",lines.slice(j,j+100));
+    await uploadOrderFiles(o,[f],"po",true);made.push(o);
+  }
+  await reload();
+  await openDialog(plural(made.length,"order")+" created",'<ul class="filelist">'+made.map(function(o,i){return '<li><a href="#order-'+o.id+'">'+esc(orderName(o))+'</a> <span class="small muted">'+parts[i].rows.length+' lines, '+qty(parts[i].pcs)+' pcs, '+money(parts[i].tot,o.currency)+'</span></li>'}).join("")+'</ul>',null);
+  go("orders");
+}
+
 async function importPO(o){
   var f=await pickFile(".pdf,.xlsx,.xls,.csv");if(!f)return;var p;
   try{p=await readOrderDoc(f)}catch(e){await openDialog("Couldn't read the PO",'<p style="margin:0">'+esc(e.message)+'</p>',null);return}
   if(!p.meta.poNumber){var fm=String(f.name||"").match(/PO[-_\s#]?(\d{4,})/i);if(fm)p.meta.poNumber="PO"+fm[1]}
   if(!p.meta.title&&p.meta.noHeader)p.meta.title=String(f.name||"").replace(/\.[^.]+$/,"").replace(/[_]+/g," ");
+  var mk=splitMarketsOf(p);
+  if(!o&&mk.length>1)return importPOByMarket(p,f,mk);
+  if(o&&mk.length>1&&markets(o).length===1){var om=markets(o)[0].toUpperCase().replace(/^US$/,"USA").replace(/^CANADA$/,"CA");if(mk.indexOf(om)>=0)p.rows=rowsForMarket(p.rows,om)}
   var tot=r2(p.rows.reduce(function(s,x){return s+(+x.qty||0)*(+x.unit_price||0)},0));
   var preset={title:p.meta.title||null,po_number:p.meta.poNumber||null,supplier:p.meta.supplier||null,markets:p.meta.markets||null,currency:p.meta.currency||"USD",
     po_date:/^\d{4}-\d\d-\d\d/.test(p.meta.poDate||"")?String(p.meta.poDate).slice(0,10):todayISO(),notes:p.meta.notes.length?p.meta.notes.join("\n"):null};
