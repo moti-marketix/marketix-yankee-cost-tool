@@ -152,7 +152,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 2 Dec, 18:00</span>
+      <span class="small" style="opacity:.7">Version 2 Dec, 19:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -1129,31 +1129,46 @@ function parseDocLines(t){
 function parseDocHeader(t){
   var h={};
   var m=t.match(/PO\s*Number\s*:?\s*([A-Z0-9][A-Z0-9\-\/]{3,})/i);if(m)h.ref=m[1];
+  if(!h.ref){m=t.match(/P\s*\/?\s*I\s*(?:Number|No\.?|#)\s*:?\s*([A-Z0-9][A-Z0-9\-\/]{3,})/i);if(m)h.ref=m[1]}
   m=t.match(/Purchase Order\s+(PO\d+)/i);if(m)h.poNumber=m[1];
   m=t.match(/Total Amount\s*:?\s*(?:US\$|USD|\$)\s?([\d,]+\.?\d*)/i);if(m)h.total=money2(m[1]);
   if(h.total==null){m=t.match(/TOTAL\s+USD\s+([\d,]+\.\d\d)/);if(m)h.total=money2(m[1])}
+  if(h.total==null){m=t.match(/\bTotal\s+([\d,]+)\s+(?:US\$|USD|\$)\s?([\d,]+\.\d\d)/i);if(m)h.total=money2(m[2])}
   m=t.match(/deposit\s+(?:US\$|USD|\$)\s?([\d,]+\.\d\d)/i);if(m)h.deposit=money2(m[1]);
   m=t.match(/balance\s*(?:payment)?\s+(?:US\$|USD|\$)\s?([\d,]+\.\d\d)/i);if(m)h.balance=money2(m[1]);
-  m=t.match(/Payment Terms\s*:?\s*([^*]+)/i);if(m)h.terms=m[1].trim();
+  m=t.match(/Payment Terms\s*:?\s*([^*]+)/i);if(m)h.terms=m[1].split(/\b(?:BLUE OCEAN PAYMENT|COMPANY NAME|ACCOUNT\s*NO|BANK\s*NAME|SWIFT|BENEFICIARY)\b/i)[0].replace(/[\s,;]+$/,"").trim();
   m=t.match(/(\d{1,2}(?:\.\d+)?)\s*%\s*(?:\(\s*(?:US\$|USD|\$)?[\d,.]+\s*\)\s*)?(?:deposit|down\s*payment)/i);if(m)h.depositPct=parseFloat(m[1]);
   m=t.match(/Order Date\s*:?\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);if(m){var y=m[3].length===2?"20"+m[3]:m[3];h.date=y+"-"+m[1].padStart(2,"0")+"-"+m[2].padStart(2,"0")}
+  if(!h.date){m=t.match(/Date\s*:?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?/i);
+    if(m){var mi=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(m[1].toLowerCase())+1,yr=m[3]||((h.ref||"").match(/^(20\d\d)(\d\d)(\d\d)$/)&&+RegExp.$2===mi?RegExp.$1:String(new Date().getFullYear()));
+      h.date=yr+"-"+String(mi).padStart(2,"0")+"-"+String(m[2]).padStart(2,"0");if(!m[3])h.dateGuessedYear=true}}
   m=t.match(/From\s*:?\s*([A-Z][A-Z0-9 .,&]+?(?:LIMITED|LTD|CO\.?|CORP\.?))/);if(m)h.from=m[1].trim();
   var notes=[];(t.match(/\*\s*[^*]{6,160}/g)||[]).forEach(function(x){x=x.replace(/^\*\s*/,"").trim();if(/allowance|container|ship|payment terms/i.test(x))notes.push(x)});h.notes=notes;
   return h;
 }
 /* read a PO or PI from Excel or PDF into {meta, rows, header} */
-async function readOrderDoc(f){
+/* PIs without SKUs ("MESH TARP 6 X 8 100 $4.07 $407.00"): match each line to the order line with the same size */
+function sizeKey(s){var m=String(s||"").toUpperCase().replace(/\s+/g,"").match(/(\d+(?:\.\d+)?)(?:FT|')?X(\d+(?:\.\d+)?)/);return m?(+m[1])+"X"+(+m[2]):null}
+function parseSizeLines(t,ctx){
+  var re=/([A-Za-z][A-Za-z \-\/]{2,40}?)\s+(\d+(?:\.\d+)?)\s*[xX×]\s*(\d+(?:\.\d+)?)\s+([\d,]+)\s+\$?\s*([\d,]+\.\d{2,4})\s+\$?\s*([\d,]+\.\d{2})/g,m,rows=[],n=0;
+  while((m=re.exec(t))){var q=num(m[4]),pr=num(m[5]),tot=num(m[6]);if(!q||pr==null||Math.abs(q*pr-tot)>Math.max(0.05,tot*0.002))continue;
+    var key=(+m[2])+"X"+(+m[3]),cands=(ctx||[]).filter(function(l){return sizeKey(l.sku)===key||(!sizeKey(l.sku)&&sizeKey(l.description)===key)});
+    rows.push({line_no:++n,sku:cands.length===1?cands[0].sku:("Size "+m[2]+" x "+m[3]),description:(m[1].trim()+" "+m[2]+" x "+m[3]).replace(/\s+/g," "),qty:q,unit_price:r4(pr),bySize:true,ambiguous:cands.length>1});}
+  return rows;
+}
+async function readOrderDoc(f,ctx){
   var buf=await readBuf(f);
   if(/\.pdf$/i.test(f.name)){
     var t=await readPdfText(buf),rows=parseDocLines(t),hd=parseDocHeader(t);
-    if(!rows.length)throw new Error("No item lines found in "+f.name+". If it's a scanned image rather than a text PDF, use the Excel version.");
+    if(!rows.length&&ctx&&ctx.length)rows=parseSizeLines(t,ctx);
+    if(!rows.length)throw new Error("No item lines found in "+f.name+". It has no SKUs"+(ctx?" or sizes that match this order's lines":"")+". If it's a scanned image rather than a text PDF, use the Excel version.");
     return {rows:rows,header:hd,meta:{poNumber:hd.poNumber||null,poDate:hd.date||null,supplier:null,currency:"USD",notes:hd.notes||[],markets:""}};
   }
   var p=parseExcel(buf);p.header={};return p;
 }
 async function importPI(o){
   var f=await pickFile(".pdf,.xlsx,.xls,.csv");if(!f)return;var p;
-  try{p=await readOrderDoc(f)}catch(e){await openDialog("Couldn't read the PI",'<p style="margin:0">'+esc(e.message)+'</p>',null);return}
+  try{p=await readOrderDoc(f,orderLines(o.id))}catch(e){await openDialog("Couldn't read the PI",'<p style="margin:0">'+esc(e.message)+'</p>',null);return}
   var L=orderLines(o.id),used={},upd=[],extra=[],changes=[],cur=o.currency||"USD",hadPI=L.some(function(l){return l.pi_qty!=null||l.pi_price!=null});
   p.rows.forEach(function(x){
     var m=L.find(function(l){return !used[l.id]&&normSku(l.sku)===normSku(x.sku)});
