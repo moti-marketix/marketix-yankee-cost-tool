@@ -180,7 +180,7 @@ tr.sub td{font-size:13.5px}
 /* ---------- state ---------- */
 var S = { suppliers:[], expenses:[], forecasts:[], pis:[], settings:{currency:"USD",localCurrency:"ILS"}, ready:{s:false,e:false,c:false,f:false}, canWrite:true, mode:"pending" };
 var YEAR = "2027"; // the year this ledger is built for
-var ui = { view:"summary", fSupplier:"", fMonth:"", fQuery:"", supYear:YEAR, monYear:YEAR, fcYear:YEAR, fcShow:"open", fcSel:{} };
+var ui = { trOpen:{}, view:"summary", fSupplier:"", fMonth:"", fQuery:"", supYear:YEAR, monYear:YEAR, fcYear:YEAR, fcShow:"open", fcSel:{} };
 var store = null;
 
 /* ---------- helpers ---------- */
@@ -536,8 +536,9 @@ function viewExpenses(){
       list.forEach(function(e){if(done[e.id])return;
         if(e.transferId){var parts=list.filter(function(x){return x.transferId===e.transferId});if(parts.length>1||S.expenses.filter(function(x){return x.transferId===e.transferId}).length>1){
           parts.forEach(function(x){done[x.id]=1});var all=S.expenses.filter(function(x){return x.transferId===e.transferId}),tot=round2(all.reduce(function(s,x){return s+x.amount},0));
-          out+='<tr class="grp"><td style="white-space:nowrap">'+dateLabel(e.date)+'</td><td>'+esc(supName(e.supplierId))+'</td><td><strong>Transfer</strong> split across '+plural(all.length,"line")+' <span class="muted">'+esc(e.note||"")+'</span></td><td class="num"><strong>'+money(tot)+'</strong></td>'+(S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-unsplit="'+esc(e.transferId)+'">Undo split</button></td>':'')+'</tr>';
-          parts.forEach(function(x){out+=row(x,true)});return}}
+          var openT=!!ui.trOpen[e.transferId];
+          out+='<tr class="grp" data-tr-toggle="'+esc(e.transferId)+'" style="cursor:pointer" title="Show or hide the split"><td style="white-space:nowrap"><span class="caret" style="display:inline-block;width:14px">'+(openT?'▾':'▸')+'</span>'+dateLabel(e.date)+'</td><td>'+esc(supName(e.supplierId))+'</td><td><strong>Transfer</strong> split across '+plural(all.length,"line")+' <span class="muted">'+esc(e.note||"")+'</span></td><td class="num"><strong>'+money(tot)+'</strong></td>'+(S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-unsplit="'+esc(e.transferId)+'">Undo split</button></td>':'')+'</tr>';
+          if(openT)parts.forEach(function(x){out+=row(x,true)});return}}
         done[e.id]=1;out+=row(e,false)});
       return out})()+
     '<tr class="sum"><td colspan="3">Total</td><td class="num"><span>'+money(sum(list))+'</span></td>'+(S.canWrite?'<td></td>':'')+'</tr></tbody></table></div>';
@@ -928,6 +929,7 @@ function bindView(){
 }
 
 document.addEventListener("click",function(ev){
+  var trt=ev.target.closest("tr[data-tr-toggle]");if(trt&&!ev.target.closest("button,a,input")){var id=trt.dataset.trToggle;ui.trOpen[id]=!ui.trOpen[id];render();return}
   var t=ev.target.closest("button");if(!t)return;
   var d=t.dataset;
   if(d.sup){ui.fSupplier=d.sup;ui.fMonth="";ui.fQuery="";go("expenses");return}
