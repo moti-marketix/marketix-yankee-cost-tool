@@ -152,7 +152,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 2 Dec, 13:00</span>
+      <span class="small" style="opacity:.7">Version 2 Dec, 15:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -947,7 +947,7 @@ function parseExcel(buf){
   var wb=XLSX.read(buf,{type:"array"}),ws=wb.Sheets[wb.SheetNames[0]];
   var A=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:false});
   var hi=A.findIndex(function(r){return r.some(function(c){return /^(sku|part\s*(number|no\.?)|item\s*(code|no\.?)|model)$/i.test(String(c||"").trim())})});
-  if(hi<0)throw new Error("Couldn't find a header row with a SKU or Part Number column.");
+  if(hi<0)return parseExcelHeaderless(A);
   var H=A[hi].map(function(c){return String(c||"").trim().toLowerCase()});
   function col(re){return H.findIndex(function(h){return re.test(h)})}
   var c={sku:col(/^(sku|part\s*(number|no\.?)|item\s*(code|no\.?)|model)$/),desc:col(/description/),asin:col(/^asin$/),fnsku:col(/^fnsku$/),barcode:col(/barcode|upc|ean/),
@@ -987,6 +987,29 @@ function parseExcel(buf){
   meta.markets=splits.map(function(s){return s.k}).join(", ");
   return {meta:meta,rows:rows};
 }
+/* A sheet without column names: find the SKU column by its content, quantities as whole numbers, prices as decimals */
+function xlDate(v){if(typeof v==="number"&&v>30000&&v<80000){var d=XLSX.SSF.parse_date_code(v);return d.y+"-"+String(d.m).padStart(2,"0")+"-"+String(d.d).padStart(2,"0")}
+  if(v instanceof Date)return v.toISOString().slice(0,10);var s=String(v||"");return /^\d{4}-\d\d-\d\d/.test(s)?s.slice(0,10):null}
+function parseExcelHeaderless(A){
+  var skuLike=function(v){var s=String(v==null?"":v).trim();return s.length>=4&&s.length<=40&&!/\s/.test(s)&&/[A-Za-z]/.test(s)&&/\d/.test(s)&&/-/.test(s)||!!(s&&itemBySku(s))||!!(s&&S.catalog.some(function(c){return catKey(c.sku)===catKey(s)}))};
+  var n=A.reduce(function(m,r){return Math.max(m,r.length)},0),best=-1,bestN=0;
+  for(var c=0;c<n;c++){var k=A.filter(function(r){return skuLike(r[c])}).length;if(k>bestN){bestN=k;best=c}}
+  if(best<0||bestN<1)throw new Error("Couldn't find a SKU column. Add a header row with SKU and Qty, or check the file.");
+  var items=A.filter(function(r){return skuLike(r[best])}),first=A.indexOf(items[0]);
+  var numCols=[],txtCol=-1;
+  for(var c2=0;c2<n;c2++){if(c2===best)continue;var vals=items.map(function(r){return r[c2]}).filter(function(v){return v!=null&&String(v).trim()!==""});if(!vals.length)continue;
+    var nums=vals.filter(function(v){return typeof v==="number"||/^\s*[$€£]?\s*-?[\d,]*\.?\d+\s*$/.test(String(v))});
+    if(nums.length===vals.length)numCols.push({c:c2,int:nums.every(function(v){return Math.abs(num(v)-Math.round(num(v)))<1e-9})});else if(txtCol<0)txtCol=c2}
+  var qc=(numCols.find(function(x){return x.int})||numCols[0]||{}).c,pc=(numCols.find(function(x){return x.c!==qc&&!x.int})||numCols.find(function(x){return x.c!==qc})||{}).c;
+  var meta={notes:[]};
+  A.slice(0,first).forEach(function(r){var cells=r.filter(function(x){return x!=null&&String(x).trim()!==""});
+    cells.forEach(function(v){var d=xlDate(v);if(d&&!meta.poDate)meta.poDate=d;var s=String(v).trim();if(/^PO[-\s#:]*\d{4,}$/i.test(s))meta.poNumber=s.replace(/^PO[-\s#:]*/i,"PO")});
+    if(cells.length===1&&!xlDate(cells[0])&&!/^po$/i.test(String(cells[0]).trim())&&!meta.title)meta.title=String(cells[0]).trim()});
+  var rows=items.map(function(r,i){return {line_no:i+1,sku:String(r[best]).trim(),description:txtCol>=0&&r[txtCol]!=null?String(r[txtCol]).replace(/\u00a0/g," ").trim():null,
+    qty:qc!=null?num(r[qc]):null,unit_price:pc!=null&&num(r[pc])!=null?r4(num(r[pc])):null,required_delivery:null,note:null}});
+  meta.markets="";meta.noHeader=true;
+  return {meta:meta,rows:rows};
+}
 function toISODate(s){
   if(!s)return null;s=String(s);if(/^\d{4}-\d\d-\d\d/.test(s))return s.slice(0,10);
   var m=s.match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/i);if(!m)return null;
@@ -998,7 +1021,8 @@ function readBuf(f){return f.arrayBuffer?f.arrayBuffer():new Promise(function(re
 async function importPO(o){
   var f=await pickFile(".pdf,.xlsx,.xls,.csv");if(!f)return;var p;
   try{p=await readOrderDoc(f)}catch(e){await openDialog("Couldn't read the PO",'<p style="margin:0">'+esc(e.message)+'</p>',null);return}
-  if(p.rows.length&&p.header&&p.header.ref&&!p.meta.poNumber){}
+  if(!p.meta.poNumber){var fm=String(f.name||"").match(/PO[-_\s#]?(\d{4,})/i);if(fm)p.meta.poNumber="PO"+fm[1]}
+  if(!p.meta.title&&p.meta.noHeader)p.meta.title=String(f.name||"").replace(/\.[^.]+$/,"").replace(/[_]+/g," ");
   var tot=r2(p.rows.reduce(function(s,x){return s+(+x.qty||0)*(+x.unit_price||0)},0));
   var preset={title:p.meta.title||null,po_number:p.meta.poNumber||null,supplier:p.meta.supplier||null,markets:p.meta.markets||null,currency:p.meta.currency||"USD",
     po_date:/^\d{4}-\d\d-\d\d/.test(p.meta.poDate||"")?String(p.meta.poDate).slice(0,10):todayISO(),notes:p.meta.notes.length?p.meta.notes.join("\n"):null};
