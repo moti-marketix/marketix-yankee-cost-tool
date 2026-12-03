@@ -152,7 +152,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="settings">Settings</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 2 Dec, 19:30</span>
+      <span class="small" style="opacity:.7">Version 3 Dec, 12:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -1003,6 +1003,8 @@ function parseExcel(buf){
   });
   if(!rows.length)throw new Error("No item rows found under the header.");
   rows.forEach(function(x,i){if(x.line_no==null)x.line_no=i+1});
+  if(typeof meta.poDate==="string"&&/^\d{5}(\.\d+)?$/.test(meta.poDate.trim())&&+meta.poDate>30000&&+meta.poDate<80000)meta.poDate=+meta.poDate;
+  if(typeof meta.poDate==="string"&&!/^\d{4}-\d\d-\d\d/.test(meta.poDate)){var md=meta.poDate.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);meta.poDate=md?(md[3].length===2?"20"+md[3]:md[3])+"-"+md[1].padStart(2,"0")+"-"+md[2].padStart(2,"0"):(toISODate(meta.poDate)||meta.poDate)}
   if(typeof meta.poDate==="number"){var pd=XLSX.SSF.parse_date_code(meta.poDate);meta.poDate=pd.y+"-"+String(pd.m).padStart(2,"0")+"-"+String(pd.d).padStart(2,"0")}
   meta.notes=meta.notes.concat(after);
   meta.markets=splits.map(function(s){return s.k}).join(", ");
@@ -1083,11 +1085,12 @@ async function importPO(o){
   if(!p.meta.poNumber){var fm=String(f.name||"").match(/PO[-_\s#]?(\d{5,})(?!\d)/i);if(fm)p.meta.poNumber="PO"+fm[1]}
   var mkFirst=splitMarketsOf(p);if(!o&&mkFirst.length<=1&&!p.meta.poNumber)p.meta.poNumber=nextPoNumbers(1)[0];
   if(!p.meta.title&&p.meta.noHeader)p.meta.title=String(f.name||"").replace(/\.[^.]+$/,"").replace(/[_]+/g," ");
+  p.rows.forEach(function(r){if(r.sku)r.sku=String(r.sku).replace(/\s+/g,"")});
   var mk=splitMarketsOf(p);
   if(!o&&mk.length>1)return importPOByMarket(p,f,mk);
   if(o&&mk.length>1&&markets(o).length===1){var om=markets(o)[0].toUpperCase().replace(/^US$/,"USA").replace(/^CANADA$/,"CA");if(mk.indexOf(om)>=0)p.rows=rowsForMarket(p.rows,om)}
   var tot=r2(p.rows.reduce(function(s,x){return s+(+x.qty||0)*(+x.unit_price||0)},0));
-  var preset={title:p.meta.title||null,po_number:p.meta.poNumber||null,supplier:p.meta.supplier||null,markets:p.meta.markets||null,currency:p.meta.currency||"USD",
+  var preset={brand:p.rows.some(function(r){return /^EC-/i.test(r.sku||"")})?"Evercover":"Yankee",title:p.meta.title||null,po_number:p.meta.poNumber||null,supplier:p.meta.supplier||null,markets:p.meta.markets||null,currency:p.meta.currency||"USD",
     po_date:/^\d{4}-\d\d-\d\d/.test(p.meta.poDate||"")?String(p.meta.poDate).slice(0,10):todayISO(),notes:p.meta.notes.length?p.meta.notes.join("\n"):null};
   var due=p.rows.map(function(x){return toISODate(x.required_delivery)}).filter(Boolean).sort().pop();if(due)preset.due_date=due;
   if(!o){
@@ -1144,11 +1147,15 @@ function parseDocHeader(t){
   m=t.match(/Total Amount\s*:?\s*(?:US\$|USD|\$)\s?([\d,]+\.?\d*)/i);if(m)h.total=money2(m[1]);
   if(h.total==null){m=t.match(/TOTAL\s+USD\s+([\d,]+\.\d\d)/);if(m)h.total=money2(m[1])}
   if(h.total==null){m=t.match(/\bTotal\s+([\d,]+)\s+(?:US\$|USD|\$)\s?([\d,]+\.\d\d)/i);if(m)h.total=money2(m[2])}
+  if(h.total==null){m=t.match(/G\.?\s*TOTAL\s*:?[^$]{0,120}\$\s*([\d,]+\.\d\d)/i);if(m)h.total=money2(m[1])}
+  if(h.depositPct==null&&h.depPct==null){m=t.match(/(\d{1,2})\s*%\s*(?:deposit|down\s*payment|advance|after\s+signing|in\s+advance)/i);if(m){h.depositPct=+m[1];h.depPct=+m[1]}}
+  if(!h.terms){m=t.match(/(T\/T\s+\d{1,2}\s*%[^.]{0,120}?(?:BL|B\/L|Bill of Lading|shipment|delivery)\b)/i);if(m)h.terms=m[1].replace(/\s+/g," ").trim()}
   m=t.match(/deposit\s+(?:US\$|USD|\$)\s?([\d,]+\.\d\d)/i);if(m)h.deposit=money2(m[1]);
   m=t.match(/balance\s*(?:payment)?\s+(?:US\$|USD|\$)\s?([\d,]+\.\d\d)/i);if(m)h.balance=money2(m[1]);
   m=t.match(/Payment Terms\s*:?\s*([^*]+)/i);if(m)h.terms=m[1].split(/\b(?:BLUE OCEAN PAYMENT|COMPANY NAME|ACCOUNT\s*NO|BANK\s*NAME|SWIFT|BENEFICIARY)\b/i)[0].replace(/[\s,;]+$/,"").trim();
   m=t.match(/(\d{1,2}(?:\.\d+)?)\s*%\s*(?:\(\s*(?:US\$|USD|\$)?[\d,.]+\s*\)\s*)?(?:deposit|down\s*payment)/i);if(m)h.depositPct=parseFloat(m[1]);
   m=t.match(/Order Date\s*:?\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);if(m){var y=m[3].length===2?"20"+m[3]:m[3];h.date=y+"-"+m[1].padStart(2,"0")+"-"+m[2].padStart(2,"0")}
+  if(!h.date){m=t.match(/DATE\s*:?\s*(\d{1,2})[-\s\/](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-\s\/,]+(\d{4})/i);if(m)h.date=m[3]+"-"+String(["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(m[2].toLowerCase())+1).padStart(2,"0")+"-"+String(m[1]).padStart(2,"0")}
   if(!h.date){m=t.match(/Date\s*:?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?/i);
     if(m){var mi=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(m[1].toLowerCase())+1,yr=m[3]||((h.ref||"").match(/^(20\d\d)(\d\d)(\d\d)$/)&&+RegExp.$2===mi?RegExp.$1:String(new Date().getFullYear()));
       h.date=yr+"-"+String(mi).padStart(2,"0")+"-"+String(m[2]).padStart(2,"0");if(!m[3])h.dateGuessedYear=true}}
@@ -1166,11 +1173,44 @@ function parseSizeLines(t,ctx){
     rows.push({line_no:++n,sku:cands.length===1?cands[0].sku:("Size "+m[2]+" x "+m[3]),description:(m[1].trim()+" "+m[2]+" x "+m[3]).replace(/\s+/g," "),qty:q,unit_price:r4(pr),bySize:true,ambiguous:cands.length>1});}
   return rows;
 }
+/* PIs without SKUs, as sections ("1. 12Mil ... Silver/Black", "3. 16Mil ... Brown/Silver") with size lines.
+   Reads each "$price $amount" pair, finds the quantity that makes qty x price = amount, takes the size in front of it,
+   and matches the line to the order by mil + colour + size (or by quantity when the size is missing). */
+function moneyLoose(s){s=String(s||"").replace(/[^\d.,]/g,"");var parts=s.split(/[.,]/);if(parts.length>1&&parts[parts.length-1].length===2){var dec=parts.pop();return parseFloat(parts.join("")+"."+dec)}return parseFloat(s.replace(/[.,]/g,""))}
+function lineAttrs(l){var t=(l.sku||"")+" "+(l.description||"");var m=t.match(/(\d{1,2})\s*M(?:IL)?\b/i);
+  var sz=sizeKey(l.description)||(function(){var d=String(l.sku||"").replace(/\s+/g,"").match(/-(\d{2})(\d{2})(?=-|$)/);return d?(+d[1])+"X"+(+d[2]):sizeKey(l.sku)})();
+  return {mil:m?+m[1]:null,brown:/brown/i.test(t),size:sz}}
+function parseSectionPI(t,ctx){
+  var secRe=/(?:^|\s)(\d)\s*\.\s*(\d{1,2})\s*Mil\b/gi,secs=[],m;
+  while((m=secRe.exec(t)))secs.push({at:m.index,mil:+m[2]});
+  if(!secs.length)secs=[{at:0,mil:null}];
+  var out=[],used={},n=0,lines=(ctx||[]).map(function(l){return {l:l,a:lineAttrs(l)}});
+  secs.forEach(function(s,si){
+    var body=t.slice(s.at,si+1<secs.length?secs[si+1].at:t.length);var cut=body.search(/S\.?\s*TOTAL|G\.?\s*TOTAL/i);if(cut>0)body=body.slice(0,cut);
+    var brown=/brown/i.test(body);
+    var pr=/\$\s*([\d.,]+\d)\s+(?:[A-Za-z\/()\s]{0,40}?\s)?\$\s*([\d.,]+\d)/g,p,last=0;
+    while((p=pr.exec(body))){
+      var price=moneyLoose(p[1]),amt=moneyLoose(p[2]),seg=body.slice(last,p.index);last=pr.lastIndex;
+      if(!(price>0&&amt>0))continue;
+      var nums=(seg.replace(/\d+(?:\.\d+)?\s*(?:ft|gsm|mil|%)/gi," ").match(/\d[\d,]*(?:\.\d+)?/g)||[]).map(function(x){return parseFloat(x.replace(/,/g,""))});
+      var qi=-1;for(var i=0;i<nums.length;i++){if(nums.length-1-i<=2&&Math.abs(nums[i]*price-amt)<=Math.max(0.06,amt*0.003)){qi=i;break}}
+      if(qi<0)continue;var q=nums[qi],size=qi>=2&&nums[qi-2]<=300&&nums[qi-1]<=300?(+nums[qi-2])+"X"+(+nums[qi-1]):null;
+      var cand=lines.filter(function(x){return !used[x.l.id]&&(s.mil==null||x.a.mil==null||x.a.mil===s.mil)&&(s.mil==null||x.a.brown===brown)});
+      var hit=size?cand.filter(function(x){return x.a.size===size}):cand.filter(function(x){return +x.l.qty===q});
+      if(hit.length!==1&&size)hit=hit.filter(function(x){return +x.l.qty===q});
+      var sku=hit.length===1?hit[0].l.sku:null;if(sku)used[hit[0].l.id]=1;
+      out.push({line_no:++n,sku:sku||(size?"Size "+size.replace("X"," x "):"Unmatched line"),description:(s.mil?s.mil+" mil ":"")+(brown?"Brown ":"")+(size?size.replace("X"," x ")+" ft":"(size unreadable)"),
+        qty:q,unit_price:r4(price),bySize:true,ambiguous:!sku});
+    }
+  });
+  return out;
+}
 async function readOrderDoc(f,ctx){
   var buf=await readBuf(f);
   if(/\.pdf$/i.test(f.name)){
     var t=await readPdfText(buf),rows=parseDocLines(t),hd=parseDocHeader(t);
-    if(!rows.length&&ctx&&ctx.length)rows=parseSizeLines(t,ctx);
+    if(!rows.length&&ctx&&ctx.length){rows=parseSizeLines(t,ctx);var rs=parseSectionPI(t,ctx);
+      if(rs.filter(function(x){return !x.ambiguous}).length>rows.filter(function(x){return !x.ambiguous}).length)rows=rs}
     if(!rows.length)throw new Error("No item lines found in "+f.name+". It has no SKUs"+(ctx?" or sizes that match this order's lines":"")+". If it's a scanned image rather than a text PDF, use the Excel version.");
     return {rows:rows,header:hd,meta:{poNumber:hd.poNumber||null,poDate:hd.date||null,supplier:null,currency:"USD",notes:hd.notes||[],markets:""}};
   }
