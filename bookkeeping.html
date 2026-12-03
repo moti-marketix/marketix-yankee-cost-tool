@@ -196,6 +196,12 @@ function todayISO(){var d=new Date();return d.getFullYear()+"-"+String(d.getMont
 function yearMonth(){var t=todayISO().slice(0,7);return t.slice(0,4)===YEAR?t:(t<YEAR?YEAR+"-01":YEAR+"-12")}
 function yearDate(){var t=todayISO();return t.slice(0,4)===YEAR?t:(t<YEAR?YEAR+"-01-01":YEAR+"-12-31")}
 function monthKey(iso){return (iso||"").slice(0,7)}
+/* The ledger is for the 2027 operation: anything paid or due before 2027 counts in January 2027 */
+function ledgerMonth(m){m=String(m||"").slice(0,7);return m&&m<YEAR+"-01"?YEAR+"-01":m}
+function lmE(e){return ledgerMonth(e.date)}
+function lmF(f){return ledgerMonth(f.month)}
+function early(iso){return !!iso&&String(iso).slice(0,7)<YEAR+"-01"}
+function earlyTag(iso,paid){return early(iso)?' <span class="tag off" title="Counted in the '+YEAR+' ledger (January '+YEAR+')">'+(paid?"Paid":"Due")+' in '+String(iso).slice(0,4)+', counted in '+YEAR+'</span>':''}
 function monthLabel(k,short){
   var p=k.split("-");var d=new Date(+p[0],+p[1]-1,1);
   return d.toLocaleDateString("en-GB",short?{month:"short"}:{month:"long",year:"numeric"});
@@ -207,7 +213,7 @@ function dateLabel(iso){
 function shiftMonth(k,delta){var p=k.split("-");var d=new Date(+p[0],+p[1]-1+delta,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
 function supName(id){var s=S.suppliers.find(function(x){return x.id===id});return s?s.name:"Unknown supplier"}
 function sum(arr){return round2(arr.reduce(function(a,e){return a+(+e.amount||0)},0))}
-function years(){var set={};S.expenses.forEach(function(e){if(e.date)set[e.date.slice(0,4)]=1});S.forecasts.forEach(function(f){if(f.month)set[f.month.slice(0,4)]=1});set[YEAR]=1;return Object.keys(set).sort().reverse()}
+function years(){var set={};S.expenses.forEach(function(e){if(e.date)set[lmE(e).slice(0,4)]=1});S.forecasts.forEach(function(f){if(f.month)set[lmF(f).slice(0,4)]=1});set[YEAR]=1;return Object.keys(set).sort().reverse()}
 function sortedSuppliers(){return S.suppliers.slice().sort(function(a,b){return a.name.localeCompare(b.name)})}
 function toast(msg){var t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("show")},2600)}
 function plural(n,w){return n+" "+w+(n===1?"":"s")}
@@ -416,10 +422,10 @@ function emptyBlock(msg,btnLabel,act){return '<div class="empty"><div>'+msg+'</d
 /* Summary */
 function viewSummary(){
   var y=YEAR,thisM=yearMonth(),lastM=shiftMonth(thisM,-1);
-  var yearExp=S.expenses.filter(function(e){return (e.date||"").slice(0,4)===y});
-  var tYear=sum(yearExp),tThis=sum(S.expenses.filter(function(e){return monthKey(e.date)===thisM})),tLast=sum(S.expenses.filter(function(e){return monthKey(e.date)===lastM}));
+  var yearExp=S.expenses.filter(function(e){return lmE(e).slice(0,4)===y});
+  var tYear=sum(yearExp),tThis=sum(S.expenses.filter(function(e){return lmE(e)===thisM})),tLast=sum(S.expenses.filter(function(e){return lmE(e)===lastM}));
   var tAll=sum(S.expenses);
-  var fcYear=fcSum(activeFc(function(f){return f.month.slice(0,4)===y}));
+  var fcYear=fcSum(activeFc(function(f){return lmF(f).slice(0,4)===y}));
   var projLine='<div class="delta" style="margin-top:10px">'+money(tYear)+' paid, '+money(fcYear)+' still forecast</div>';
   var delta="";
   if(tLast>0){var pct=Math.round((tThis-tLast)/tLast*100);delta=(pct>=0?"+":"")+pct+"% vs "+monthLabel(lastM,true)}
@@ -444,7 +450,7 @@ function viewSummary(){
   var mtot=months.map(monthTotals);
 
   var recent=S.expenses.slice().sort(function(a,b){return (b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0)}).slice(0,6);
-  var recentHtml=recent.length?'<div class="tablewrap" style="border:0"><table><tbody>'+recent.map(function(e){return '<tr><td>'+dateLabel(e.date)+'</td><td>'+esc(supName(e.supplierId))+'</td><td class="num">'+money(e.amount)+'</td></tr>'}).join("")+'</tbody></table></div><p style="margin:12px 0 0"><a href="#expenses">See all expenses</a></p>':'<p class="muted">No expenses logged yet.</p>';
+  var recentHtml=recent.length?'<div class="tablewrap" style="border:0"><table><tbody>'+recent.map(function(e){return '<tr><td>'+dateLabel(e.date)+earlyTag(e.date,true)+'</td><td>'+esc(supName(e.supplierId))+'</td><td class="num">'+money(e.amount)+'</td></tr>'}).join("")+'</tbody></table></div><p style="margin:12px 0 0"><a href="#expenses">See all expenses</a></p>':'<p class="muted">No expenses logged yet.</p>';
 
   h+='<div class="grid2"><div class="stack"><section class="panel"><h2>Top suppliers in '+y+'</h2>'+topHtml+'</section>'+
      '<section class="panel"><h2>'+y+' by month</h2>'+columns(months,mtot.map(function(m){return m.a}),mtot.map(function(m){return m.f}),true)+'</section></div>'+
@@ -470,8 +476,8 @@ function activeFc(pred){return S.forecasts.filter(function(f){return (!pred||pre
 function fcSum(list){return round2(list.reduce(function(a,f){return a+(+f.amount||0)},0))}
 function fcName(id){return id?supName(id):"General (all suppliers)"}
 function monthTotals(k){
-  var a=sum(S.expenses.filter(function(e){return monthKey(e.date)===k}));
-  var f=fcSum(activeFc(function(x){return x.month===k}));
+  var a=sum(S.expenses.filter(function(e){return lmE(e)===k}));
+  var f=fcSum(activeFc(function(x){return lmF(x)===k}));
   return {a:a,f:f,t:round2(a+f)};
 }
 
@@ -502,7 +508,7 @@ function filteredExpenses(){
   var q=ui.fQuery.trim().toLowerCase();
   return S.expenses.filter(function(e){
     if(ui.fSupplier&&e.supplierId!==ui.fSupplier)return false;
-    if(ui.fMonth&&monthKey(e.date)!==ui.fMonth)return false;
+    if(ui.fMonth&&lmE(e)!==ui.fMonth)return false;
     if(q&&!((e.note||"").toLowerCase().includes(q)||supName(e.supplierId).toLowerCase().includes(q)))return false;
     return true;
   }).sort(function(a,b){return (b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0)});
@@ -522,7 +528,7 @@ function viewExpenses(){
       '<label class="field grow">Note<input name="note" maxlength="200" placeholder="Invoice number, what it was for"></label>'+
       '<button class="btn" type="submit">Add expense</button></div></form>';
   }
-  var months={};S.expenses.forEach(function(e){if(e.date)months[monthKey(e.date)]=1});
+  var months={};S.expenses.forEach(function(e){if(e.date)months[lmE(e)]=1});
   h+='<div class="toolbar"><label class="field">Supplier<select id="fSupplier">'+supplierOptions(ui.fSupplier,true)+'</select></label>'+
      '<label class="field">Month<select id="fMonth"><option value="">All months</option>'+Object.keys(months).sort().reverse().map(function(m){return '<option value="'+m+'"'+(m===ui.fMonth?' selected':'')+'>'+esc(monthLabel(m))+'</option>'}).join("")+'</select></label>'+
      '<label class="field grow">Search<input id="fQuery" type="search" value="'+esc(ui.fQuery)+'" placeholder="Supplier or note"></label>'+
@@ -533,13 +539,13 @@ function viewExpenses(){
   if(!list.length)return h+'<div class="panel">'+emptyBlock("No expenses match these filters.","Clear filters","clear-filters")+'</div>';
   h+='<p class="count">'+plural(list.length,"expense")+', '+money(sum(list))+' total</p><div class="tablewrap"><table><thead><tr><th>Date</th><th>Supplier</th><th>Note</th><th class="num">Amount</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
     (function(){var done={},out="";
-      function row(e,sub){return '<tr'+(sub?' class="sub"':'')+'><td style="white-space:nowrap'+(sub?';padding-left:26px':'')+'">'+(sub?'':dateLabel(e.date))+'</td><td>'+(sub?'':esc(supName(e.supplierId)))+'</td><td>'+(e.piId?'<span class="tag pi">'+esc(piLabel(e.piId,e.piPart))+'</span> ':'')+'<span class="muted">'+esc(sub?(e.piId?"":(S.forecasts.find(function(f){return f.id===e.forecastId})||{}).note||""):(e.note||""))+'</span></td><td class="num">'+money(e.amount)+'</td>'+
+      function row(e,sub){return '<tr'+(sub?' class="sub"':'')+'><td style="white-space:nowrap'+(sub?';padding-left:26px':'')+'">'+(sub?'':dateLabel(e.date)+earlyTag(e.date,true))+'</td><td>'+(sub?'':esc(supName(e.supplierId)))+'</td><td>'+(e.piId?'<span class="tag pi">'+esc(piLabel(e.piId,e.piPart))+'</span> ':'')+'<span class="muted">'+esc(sub?(e.piId?"":(S.forecasts.find(function(f){return f.id===e.forecastId})||{}).note||""):(e.note||""))+'</span></td><td class="num">'+money(e.amount)+'</td>'+
         (S.canWrite?'<td class="actions">'+(!sub&&!e.forecastId&&!e.transferId?'<button class="iconbtn" type="button" data-split-exp="'+esc(e.id)+'">Split across POs</button>':'')+'<button class="iconbtn" type="button" data-edit-exp="'+esc(e.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-exp="'+esc(e.id)+'">Delete</button></td>':'')+'</tr>'}
       list.forEach(function(e){if(done[e.id])return;
         if(e.transferId){var parts=list.filter(function(x){return x.transferId===e.transferId});if(parts.length>1||S.expenses.filter(function(x){return x.transferId===e.transferId}).length>1){
           parts.forEach(function(x){done[x.id]=1});var all=S.expenses.filter(function(x){return x.transferId===e.transferId}),tot=round2(all.reduce(function(s,x){return s+x.amount},0));
           var openT=!!ui.trOpen[e.transferId];
-          out+='<tr class="grp" data-tr-toggle="'+esc(e.transferId)+'" style="cursor:pointer" title="Show or hide the split"><td style="white-space:nowrap"><span class="caret" style="display:inline-block;width:14px">'+(openT?'▾':'▸')+'</span>'+dateLabel(e.date)+'</td><td>'+esc(supName(e.supplierId))+'</td><td><strong>Transfer</strong> split across '+plural(all.length,"line")+' <span class="muted">'+esc(e.note||"")+'</span></td><td class="num"><strong>'+money(tot)+'</strong></td>'+(S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-unsplit="'+esc(e.transferId)+'">Undo split</button></td>':'')+'</tr>';
+          out+='<tr class="grp" data-tr-toggle="'+esc(e.transferId)+'" style="cursor:pointer" title="Show or hide the split"><td style="white-space:nowrap"><span class="caret" style="display:inline-block;width:14px">'+(openT?'▾':'▸')+'</span>'+dateLabel(e.date)+earlyTag(e.date,true)+'</td><td>'+esc(supName(e.supplierId))+'</td><td><strong>Transfer</strong> split across '+plural(all.length,"line")+' <span class="muted">'+esc(e.note||"")+'</span></td><td class="num"><strong>'+money(tot)+'</strong></td>'+(S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-unsplit="'+esc(e.transferId)+'">Undo split</button></td>':'')+'</tr>';
           if(openT)parts.forEach(function(x){out+=row(x,true)});return}}
         done[e.id]=1;out+=row(e,false)});
       return out})()+
@@ -554,8 +560,8 @@ function yearSelect(id,val,allowAll){
 function inYear(sel){return function(iso){return sel==="all"||(iso||"").slice(0,4)===sel}}
 function viewBySupplier(){
   var yr=inYear(ui.supYear);
-  var list=S.expenses.filter(function(e){return yr(e.date)});
-  var fcs=activeFc(function(f){return yr(f.month)});
+  var list=S.expenses.filter(function(e){return yr(lmE(e))});
+  var fcs=activeFc(function(f){return yr(lmF(f))});
   var st=statsBySupplier(list),total=sum(list);
   var ids={};Object.keys(st).forEach(function(k){ids[k]=1});fcs.forEach(function(f){ids[f.supplierId||""]=1});
   var rows=Object.keys(ids).map(function(k){
@@ -578,14 +584,14 @@ function viewBySupplier(){
 function viewByMonth(){
   var keys=[];
   if(ui.monYear==="all"){
-    var ms=S.expenses.map(function(e){return monthKey(e.date)}).concat(S.forecasts.map(function(f){return f.month})).filter(Boolean).sort();
+    var ms=S.expenses.map(lmE).concat(S.forecasts.map(lmF)).filter(Boolean).sort();
     if(ms.length){var k=ms[0];while(k<=ms[ms.length-1]){keys.push(k);k=shiftMonth(k,1)}}
   } else {for(var m=1;m<=12;m++)keys.push(ui.monYear+"-"+String(m).padStart(2,"0"))}
   var rows=keys.map(function(k){
-    var l=S.expenses.filter(function(e){return monthKey(e.date)===k});var st=statsBySupplier(l);
+    var l=S.expenses.filter(function(e){return lmE(e)===k});var st=statsBySupplier(l);
     var topId=Object.keys(st).sort(function(a,b){return st[b].t-st[a].t})[0];
     var mt=monthTotals(k);
-    var replaced=S.forecasts.some(function(f){return f.month===k&&f.status==="paid"});
+    var replaced=S.forecasts.some(function(f){return lmF(f)===k&&f.status==="paid"});
     return {k:k,n:l.length,a:mt.a,f:mt.f,t:mt.t,top:topId,replaced:replaced};
   });
   var aTot=round2(rows.reduce(function(s,r){return s+r.a},0)),fTot=round2(rows.reduce(function(s,r){return s+r.f},0)),n=rows.reduce(function(s,r){return s+r.n},0);
@@ -713,7 +719,7 @@ function viewForecast(){
   h+='<div class="toolbar">'+yearSelect("fcYear",ui.fcYear,true)+
      '<label class="field">Show<select id="fcShow"><option value="open"'+(ui.fcShow==="open"?' selected':'')+'>Open only</option><option value="all"'+(ui.fcShow==="all"?' selected':'')+'>Open and paid</option></select></label></div>';
   var yr=inYear(ui.fcYear);
-  var list=S.forecasts.filter(function(f){return yr(f.month)&&(ui.fcShow==="all"||f.status!=="paid")}).sort(function(a,b){return a.month.localeCompare(b.month)||fcName(a.supplierId).localeCompare(fcName(b.supplierId))});
+  var list=S.forecasts.filter(function(f){return yr(lmF(f))&&(ui.fcShow==="all"||f.status!=="paid")}).sort(function(a,b){return a.month.localeCompare(b.month)||fcName(a.supplierId).localeCompare(fcName(b.supplierId))});
   if(!list.length)return h+'<div class="panel">'+emptyBlock(ui.fcShow==="all"?"No forecasts for this period.":"No open forecasts for this period.")+'</div>';
   var openTot=0,openN=0;
   var selF=S.forecasts.filter(function(f){return ui.fcSel[f.id]&&f.status!=="paid"});
@@ -723,7 +729,7 @@ function viewForecast(){
       if(!paid){openTot+=+f.amount||0;openN++}
       var diff=e?round2(e.amount-(+f.amount||0)):null;
       var acts=!S.canWrite?'':paid?'<td></td>':'<td class="actions"><button class="btn small" type="button" data-pay-fc="'+esc(f.id)+'">Paid</button><button class="iconbtn" type="button" data-edit-fc="'+esc(f.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-fc="'+esc(f.id)+'">Delete</button></td>';
-      return '<tr>'+(S.canWrite?'<td>'+(paid?'':'<input type="checkbox" data-fcsel="'+esc(f.id)+'"'+(ui.fcSel[f.id]?' checked':'')+' aria-label="Select">')+'</td>':'')+'<td style="white-space:nowrap">'+esc(monthLabel(f.month))+'</td><td>'+esc(fcName(f.supplierId))+'</td><td>'+fcSource(f)+'</td><td class="num fcval">'+money(f.amount)+'</td>'+
+      return '<tr>'+(S.canWrite?'<td>'+(paid?'':'<input type="checkbox" data-fcsel="'+esc(f.id)+'"'+(ui.fcSel[f.id]?' checked':'')+' aria-label="Select">')+'</td>':'')+'<td style="white-space:nowrap">'+esc(monthLabel(f.month))+(f.status!=="paid"?earlyTag(f.month+"-01",false):"")+'</td><td>'+esc(fcName(f.supplierId))+'</td><td>'+fcSource(f)+'</td><td class="num fcval">'+money(f.amount)+'</td>'+
         '<td>'+(paid?'<span class="tag off">Paid'+(e?' '+esc(dateLabel(e.date)):'')+'</span>':'<span class="tag on">Open</span>')+'</td>'+
         '<td class="num">'+(e?money(e.amount):'<span class="muted">–</span>')+'</td>'+
         '<td class="num">'+(diff===null||diff===0?'':(diff>0?'+':'')+money(diff))+'</td>'+acts+'</tr>'}).join("")+
@@ -1070,7 +1076,7 @@ function editSettings(){
 function csvCell(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function exportCsv(){
   var list=filteredExpenses();
-  var lines=[["Date","Supplier","Amount","Currency","PI","Note"].join(",")].concat(list.map(function(e){return [e.date,supName(e.supplierId),(+e.amount).toFixed(2),S.settings.currency,e.piId?piLabel(e.piId,e.piPart):"",e.note||""].map(csvCell).join(",")}));
+  var lines=[["Date","Ledger month","Supplier","Amount","Currency","PI","Note"].join(",")].concat(list.map(function(e){return [e.date,lmE(e),supName(e.supplierId),(+e.amount).toFixed(2),S.settings.currency,e.piId?piLabel(e.piId,e.piPart):"",e.note||""].map(csvCell).join(",")}));
   var url=URL.createObjectURL(new Blob(["\ufeff"+lines.join("\n")],{type:"text/csv;charset=utf-8"}));
   var a=document.createElement("a");a.href=url;a.download="elight-expenses-"+todayISO()+".csv";document.body.appendChild(a);a.click();a.remove();
   setTimeout(function(){URL.revokeObjectURL(url)},1000);
