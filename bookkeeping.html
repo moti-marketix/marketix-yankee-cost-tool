@@ -197,12 +197,16 @@ function yearMonth(){var t=todayISO().slice(0,7);return t.slice(0,4)===YEAR?t:(t
 function yearDate(){var t=todayISO();return t.slice(0,4)===YEAR?t:(t<YEAR?YEAR+"-01-01":YEAR+"-12-31")}
 function monthKey(iso){return (iso||"").slice(0,7)}
 /* The ledger is for the 2027 operation: anything paid or due before 2027 counts in January 2027 */
-function ledgerMonth(m){m=String(m||"").slice(0,7);return m&&m<YEAR+"-01"?YEAR+"-01":m}
+/* "2027-00" = paid or due before 2027: in the 2027 totals, but in no month */
+function preKey(){return YEAR+"-00"}
+function isPre(k){return /-00$/.test(String(k||""))}
+function ledgerMonth(m){m=String(m||"").slice(0,7);return m&&m<YEAR+"-01"?preKey():m}
 function lmE(e){return ledgerMonth(e.date)}
 function lmF(f){return ledgerMonth(f.month)}
 function early(iso){return !!iso&&String(iso).slice(0,7)<YEAR+"-01"}
-function earlyTag(iso,paid){return early(iso)?' <span class="tag off" title="Counted in the '+YEAR+' ledger (January '+YEAR+')">'+(paid?"Paid":"Due")+' in '+String(iso).slice(0,4)+', counted in '+YEAR+'</span>':''}
+function earlyTag(iso,paid){return early(iso)?' <span class="tag off" title="Counted in the '+YEAR+' total, not in any month">'+(paid?"Paid":"Due")+' in '+String(iso).slice(0,4)+', counted in '+YEAR+'</span>':''}
 function monthLabel(k,short){
+  if(isPre(k))return short?"Before "+k.slice(0,4):"Before "+k.slice(0,4);
   var p=k.split("-");var d=new Date(+p[0],+p[1]-1,1);
   return d.toLocaleDateString("en-GB",short?{month:"short"}:{month:"long",year:"numeric"});
 }
@@ -424,7 +428,7 @@ function viewSummary(){
   var y=YEAR,thisM=yearMonth(),lastM=shiftMonth(thisM,-1);
   var yearExp=S.expenses.filter(function(e){return lmE(e).slice(0,4)===y});
   var tYear=sum(yearExp),tThis=sum(S.expenses.filter(function(e){return lmE(e)===thisM})),tLast=sum(S.expenses.filter(function(e){return lmE(e)===lastM}));
-  var tAll=sum(S.expenses);
+  var tAll=sum(S.expenses),tPre=sum(S.expenses.filter(function(e){return isPre(lmE(e))})),fPre=fcSum(activeFc(function(f){return isPre(lmF(f))}));
   var fcYear=fcSum(activeFc(function(f){return lmF(f).slice(0,4)===y}));
   var projLine='<div class="delta" style="margin-top:10px">'+money(tYear)+' paid, '+money(fcYear)+' still forecast</div>';
   var delta="";
@@ -436,8 +440,11 @@ function viewSummary(){
     return h+'<div class="panel">'+emptyBlock("No records yet. Add your first supplier, then log what you paid them.","Add a supplier","goto-suppliers")+'</div>';
   }
   h+='<div class="hero"><div><div class="hero-label">'+y+' total, actual plus forecast</div><div class="hero-num"><span class="total">'+money(round2(tYear+fcYear))+'</span></div>'+projLine+'</div>'+
+     (todayISO().slice(0,4)<y?
+       '<div class="figs"><div class="fig"><div class="k">Paid before '+y+'</div><div class="v">'+money(tPre)+'</div><div class="delta">Counted in the '+y+' total</div></div>'+
+       '<div class="fig"><div class="k">'+esc(monthLabel(y+"-01"))+'</div><div class="v">'+money(sum(S.expenses.filter(function(e){return lmE(e)===y+"-01"})))+'</div><div class="delta">'+money(fcSum(activeFc(function(f){return lmF(f)===y+"-01"})))+' forecast</div></div>':
      '<div class="figs"><div class="fig"><div class="k">'+esc(monthLabel(thisM))+'</div><div class="v">'+money(tThis)+'</div><div class="delta">'+esc(delta)+'</div></div>'+
-     '<div class="fig"><div class="k">'+esc(monthLabel(lastM))+'</div><div class="v">'+money(tLast)+'</div></div>'+
+     '<div class="fig"><div class="k">'+esc(monthLabel(lastM))+'</div><div class="v">'+money(tLast)+'</div></div>')+
      '<div class="fig"><div class="k">Suppliers</div><div class="v">'+S.suppliers.length+'</div><div class="delta">'+plural(yearExp.length,"payment")+' in '+y+'</div></div></div></div>';
 
   // top suppliers this year
@@ -448,12 +455,13 @@ function viewSummary(){
 
   var months=[];for(var i=1;i<=12;i++)months.push(y+"-"+String(i).padStart(2,"0"));
   var mtot=months.map(monthTotals);
+  var preNote=(tPre||fPre)?'<p class="small muted" style="margin:8px 0 0">Not in the chart: '+money(tPre)+' paid'+(fPre?' and '+money(fPre)+' forecast':'')+' before '+y+', counted in the '+y+' total.</p>':'';
 
   var recent=S.expenses.slice().sort(function(a,b){return (b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0)}).slice(0,6);
   var recentHtml=recent.length?'<div class="tablewrap" style="border:0"><table><tbody>'+recent.map(function(e){return '<tr><td>'+dateLabel(e.date)+earlyTag(e.date,true)+'</td><td>'+esc(supName(e.supplierId))+'</td><td class="num">'+money(e.amount)+'</td></tr>'}).join("")+'</tbody></table></div><p style="margin:12px 0 0"><a href="#expenses">See all expenses</a></p>':'<p class="muted">No expenses logged yet.</p>';
 
   h+='<div class="grid2"><div class="stack"><section class="panel"><h2>Top suppliers in '+y+'</h2>'+topHtml+'</section>'+
-     '<section class="panel"><h2>'+y+' by month</h2>'+columns(months,mtot.map(function(m){return m.a}),mtot.map(function(m){return m.f}),true)+'</section></div>'+
+     '<section class="panel"><h2>'+y+' by month</h2>'+columns(months,mtot.map(function(m){return m.a}),mtot.map(function(m){return m.f}),true)+preNote+'</section></div>'+
      '<section class="panel"><h2>Recent expenses</h2>'+recentHtml+'</section></div>';
   return h;
 }
@@ -586,7 +594,7 @@ function viewByMonth(){
   if(ui.monYear==="all"){
     var ms=S.expenses.map(lmE).concat(S.forecasts.map(lmF)).filter(Boolean).sort();
     if(ms.length){var k=ms[0];while(k<=ms[ms.length-1]){keys.push(k);k=shiftMonth(k,1)}}
-  } else {for(var m=1;m<=12;m++)keys.push(ui.monYear+"-"+String(m).padStart(2,"0"))}
+  } else {if(S.expenses.some(function(e){return lmE(e)===ui.monYear+"-00"})||S.forecasts.some(function(f){return lmF(f)===ui.monYear+"-00"}))keys.push(ui.monYear+"-00");for(var m=1;m<=12;m++)keys.push(ui.monYear+"-"+String(m).padStart(2,"0"))}
   var rows=keys.map(function(k){
     var l=S.expenses.filter(function(e){return lmE(e)===k});var st=statsBySupplier(l);
     var topId=Object.keys(st).sort(function(a,b){return st[b].t-st[a].t})[0];
@@ -1076,7 +1084,7 @@ function editSettings(){
 function csvCell(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function exportCsv(){
   var list=filteredExpenses();
-  var lines=[["Date","Ledger month","Supplier","Amount","Currency","PI","Note"].join(",")].concat(list.map(function(e){return [e.date,lmE(e),supName(e.supplierId),(+e.amount).toFixed(2),S.settings.currency,e.piId?piLabel(e.piId,e.piPart):"",e.note||""].map(csvCell).join(",")}));
+  var lines=[["Date","Ledger month","Supplier","Amount","Currency","PI","Note"].join(",")].concat(list.map(function(e){return [e.date,isPre(lmE(e))?"Before "+YEAR:lmE(e),supName(e.supplierId),(+e.amount).toFixed(2),S.settings.currency,e.piId?piLabel(e.piId,e.piPart):"",e.note||""].map(csvCell).join(",")}));
   var url=URL.createObjectURL(new Blob(["\ufeff"+lines.join("\n")],{type:"text/csv;charset=utf-8"}));
   var a=document.createElement("a");a.href=url;a.download="elight-expenses-"+todayISO()+".csv";document.body.appendChild(a);a.click();a.remove();
   setTimeout(function(){URL.revokeObjectURL(url)},1000);
