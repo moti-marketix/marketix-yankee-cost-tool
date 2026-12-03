@@ -978,7 +978,7 @@ document.addEventListener("click",function(ev){
 function openDialog(title,bodyHtml,submitLabel,danger,onOpen){
   return new Promise(function(resolve){
     var dlg=$("#dlg");
-    dlg.innerHTML='<form method="dialog"><h2>'+esc(title)+'</h2>'+bodyHtml+'<div class="dlg-actions"><button class="btn ghost" value="cancel" type="button" data-close>'+(submitLabel?'Cancel':'Close')+'</button><button class="btn'+(danger?' danger':'')+'" value="ok" type="submit">'+esc(submitLabel)+'</button></div></form>';
+    dlg.innerHTML='<form method="dialog"><h2>'+esc(title)+'</h2>'+bodyHtml+'<div class="dlg-actions"><button class="btn ghost" value="cancel" type="button" data-close>'+(submitLabel?'Cancel':'Close')+'</button>'+(submitLabel?'<button class="btn'+(danger?' danger':'')+'" value="ok" type="submit">'+esc(submitLabel)+'</button>':'')+'</div></form>';
     var form=dlg.querySelector("form"),done=false;
     function finish(val){if(done)return;done=true;dlg.close();resolve(val)}
     dlg.querySelector("[data-close]").addEventListener("click",function(){finish(null)});
