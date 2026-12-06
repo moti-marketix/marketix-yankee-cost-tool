@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Elight supplier portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#F2F4F7; --surface:#FFFFFF; --ink:#16202B; --muted:#5B6878; --rule:#CDD5DF; --rule-soft:#E4E9EF;
+  --accent:#1E4F7A; --accent-ink:#FFFFFF; --accent-soft:#DCE8F3; --danger:#A93D2C; --danger-soft:#F6E1DC;
+  --warn:#8A5A00; --warn-soft:#FBEFD5; --ok:#1D6A4C; --ok-soft:#DCEDE3;
+  --font:"Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E141B; --surface:#151E28; --ink:#E1E8F0; --muted:#94A3B4; --rule:#2A3746; --rule-soft:#1D2834;
+    --accent:#6FA8DC; --accent-ink:#0B1118; --accent-soft:#1C3247; --danger:#E67A66; --danger-soft:#3A201B;
+    --warn:#E3B45A; --warn-soft:#33280F; --ok:#5CC497; --ok-soft:#1E3A2E; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E141B; --surface:#151E28; --ink:#E1E8F0; --muted:#94A3B4; --rule:#2A3746; --rule-soft:#1D2834;
+  --accent:#6FA8DC; --accent-ink:#0B1118; --accent-soft:#1C3247; --danger:#E67A66; --danger-soft:#3A201B;
+  --warn:#E3B45A; --warn-soft:#33280F; --ok:#5CC497; --ok-soft:#1E3A2E; color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:100%}
+.nav{position:sticky;top:env(safe-area-inset-top,0px);height:100vh;border-right:1px solid var(--rule);padding:28px 16px;display:flex;flex-direction:column;gap:28px}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.01em;line-height:1.25}
+.brand small{display:block;font-weight:500;font-size:13px;color:var(--muted)}
+.nav ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:6px;text-decoration:none;color:var(--ink);font-weight:500}
+.nav a:hover{background:var(--rule-soft)}
+.nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
+.nav a svg{width:18px;height:18px;flex:none}
+.nav-foot{margin-top:auto;font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;text-align:left;font-weight:500}
+main{padding:32px 40px 80px;min-width:0}
+h1{font-size:26px;line-height:1.2;margin:0 0 6px;letter-spacing:-.02em;font-weight:800}
+.lede{color:var(--muted);margin:0 0 24px}
+h2{font-size:16px;margin:0 0 12px;font-weight:700}
+.crumb{font-size:14px;margin-bottom:10px}
+.panel{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:18px;margin-bottom:20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px 14px}
+.card .k{font-size:12px;color:var(--muted);font-weight:500}
+.card .v{font-size:19px;font-weight:700}
+.card .s{font-size:12px;color:var(--muted)}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:500;min-width:0}
+.field input,.field select,.field textarea{min-width:0;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--surface);color:var(--ink);font-size:15px}
+.field textarea{resize:vertical;min-height:80px}
+.grow{flex:1;min-width:160px}
+.btn{padding:8px 14px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--accent)}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.small{padding:4px 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--rule);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--rule-soft);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:12.5px;background:var(--surface);white-space:nowrap}
+td.num,th.num{text-align:right;white-space:nowrap}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover td{background:var(--rule-soft)}
+tr.sum td{font-weight:700;border-top:1px solid var(--ink)}
+tr.grp td{background:var(--rule-soft);border-top:1px solid var(--rule)}
+tr.grp{cursor:pointer}
+tr.grp:hover td{background:var(--accent-soft)}
+tr.bucket{cursor:pointer}
+tr.bucket:hover td{background:var(--accent-soft)}
+.caret{display:inline-block;width:14px;color:var(--muted)}
+tr.sub td{font-size:13.5px}
+tr.flag td{background:var(--warn-soft)}
+tr.flag.bad td{background:var(--danger-soft)}
+td.actions{text-align:right;white-space:nowrap}
+.iconbtn{background:none;border:0;padding:4px 8px;border-radius:4px;cursor:pointer;color:var(--muted);font-size:13px;font-weight:500}
+.iconbtn:hover{color:var(--ink);background:var(--rule)}
+.iconbtn.del:hover{color:#fff;background:var(--danger)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.bad{background:var(--danger-soft);color:var(--danger)}
+.tag.info{background:var(--accent-soft);color:var(--accent)}
+.tag.off{background:var(--rule-soft);color:var(--muted)}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.issues{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.issues li{display:flex;gap:10px;align-items:baseline;font-size:14px}
+.steps{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 16px}
+.step{font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:14px;background:var(--rule-soft);color:var(--muted)}
+.step.done{background:var(--ok-soft);color:var(--ok)}
+.step.now{background:var(--accent);color:var(--accent-ink)}
+.head{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-start}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px 20px;font-size:14px}
+.meta .k{font-size:12px;color:var(--muted)}
+.drop{border:2px dashed var(--rule);border-radius:8px;padding:18px;text-align:center;color:var(--muted);font-size:14px}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.filelist{list-style:none;margin:0;padding:0}
+.filelist li{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule-soft);font-size:14px}
+.filelist li .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notesbox{white-space:pre-wrap;font-size:14px}
+.empty{padding:36px 20px;text-align:center;color:var(--muted)}
+.empty .btn{margin-top:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.lock{max-width:380px;margin:14vh auto 0}
+dialog{border:1px solid var(--rule);border-radius:10px;padding:0;background:var(--surface);color:var(--ink);width:min(560px,calc(100% - 32px));max-height:calc(100vh - 40px)}
+dialog::backdrop{background:rgba(10,16,24,.5)}
+dialog form{padding:22px;display:flex;flex-direction:column;gap:14px}
+dialog h2{margin:0}
+.dlg-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:6px;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:6px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;max-width:calc(100% - 32px)}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (prefers-reduced-motion: reduce){#toast{transition:none}}
+body.locked .nav{display:none}
+body.locked .app{grid-template-columns:1fr}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr}
+  .nav{position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;z-index:20;flex-direction:row;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));border-right:0;border-top:1px solid var(--rule);background:var(--surface)}
+  .brand,.nav-foot{display:none}
+  .nav ul{flex-direction:row;width:100%;justify-content:space-around}
+  .nav a{flex-direction:column;gap:2px;font-size:11px;padding:6px 8px}
+  main{padding:22px 14px 110px}
+  .grid2{grid-template-columns:1fr}
+}
+
+.steps{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0}
+.steps li{flex:1 1 110px;border-top:4px solid var(--rule,#dfe3dd);padding:8px 4px 0;color:var(--muted,#6b736c);font-size:13px}
+.steps li.done{border-top-color:var(--accent,#1f6b4f);color:inherit}
+.steps li.cur span{font-weight:700}
+.steps li small{display:block;font-size:12px;color:var(--muted,#6b736c)}
+tr.click{cursor:pointer}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="nav" aria-label="Sections">
+    <div class="brand">Elight<small id="facName">Supplier portal</small></div>
+    <ul id="navList"></ul>
+    <div class="nav-foot">
+      <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
+      <span class="small" style="opacity:.7">View only · Version 6 Dec</span>
+    </div>
+  </nav>
+  <main id="view"><p class="muted">Loading…</p></main>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+"use strict";
+var CONFIG={SUPABASE_URL:"https://oceomxioxqykmoombnfy.supabase.co",SUPABASE_KEY:"sb_publishable_z1SETwLXb7MOygL4xqKpAQ_Uj5-Wvdh"};
+var STATUSES=[{id:"po_sent",label:"PO sent"},{id:"pi_received",label:"PI received"},{id:"confirmed",label:"PI confirmed"},{id:"production",label:"In production"},
+  {id:"inspection",label:"Inspection"},{id:"shipped",label:"Shipped"},{id:"delivered",label:"Delivered"}];
+var ROW_FIELDS=[["product","Product"],["fnsku","FNSKU"],["barcode","Barcode"],["productDims","Product dimensions"],["netWeight","Net weight (kg)"],["packedDims","Packed dimensions"],
+  ["packedWeight","Packed weight (kg)"],["units","Units per master carton"],["masterDims","Master carton dimensions"],["masterWeight","Master carton weight (kg)"],["comments","Comments"]];
+var SHEET_FIELDS=[["manual","User manual"],["warranty","Warranty"],["packingType","Packing type"],["packing1","Packing material"],["packing2","Packing material ii"],["packing3","Packing material iii"],
+  ["origin","Country of origin"],["leadTime","Lead time (days)"],["moq","MOQ"],["hs","HS code"],["info","Additional info"]];
+var S={loaded:false,factory:{},orders:[],lines:[],items:[],specs:[],catalog:[]};
+var ui={view:"orders",orderId:null,orderShow:"open",orderQ:"",catQ:"",catBrand:"",catMarket:"",catFamily:"",catOpen:{},libQ:"",libFamily:"",libOpen:{},showDisc:false};
+var sb=null,PIN="",KEY="elight-portal-pin";
+try{PIN=localStorage.getItem(KEY)||""}catch(e){}
+
+/* helpers */
+function $(s,r){return (r||document).querySelector(s)}
+function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function qty(n){if(n==null||n==="")return "–";return new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(n)}
+function dateLabel(iso){if(!iso)return "";var p=String(iso).slice(0,10).split("-");if(p.length<3)return esc(iso);var d=new Date(+p[0],+p[1]-1,+p[2]);return d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})}
+function normSku(s){return String(s||"").toUpperCase().replace(/[\s_\-.]/g,"")}
+function plural(n,w,p){return n+" "+(n===1?w:(p||w+"s"))}
+function uniq(a){var s={};return a.filter(function(x){if(!x||s[x])return false;s[x]=1;return true})}
+function toast(msg,ms){var t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("show")},ms||2800)}
+function statusLabel(id){var s=STATUSES.find(function(x){return x.id===id});return s?s.label:id}
+function statusIdx(id){return STATUSES.findIndex(function(x){return x.id===id})}
+function downloadBlob(blob,name){var u=URL.createObjectURL(blob);var a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},2000)}
+function orderName(o){return (o.po_number?o.po_number+" ":"")+(o.title||"")}
+function orderLines(id){return S.lines.filter(function(l){return l.order_id===id}).sort(function(a,b){return (a.line_no||0)-(b.line_no||0)})}
+function orderPcs(o){return orderLines(o.id).reduce(function(s,l){return s+(+l.qty||0)},0)}
+function itemBySku(sku){var k=normSku(sku);return S.items.find(function(i){return normSku(i.sku)===k})}
+function catBySku(sku){var k=normSku(sku);return S.catalog.filter(function(c){return normSku(c.sku)===k})}
+function isDisc(x){return x&&x.status==="discontinued"}
+function specsOf(itemId){return S.specs.filter(function(s){return s.item_id===itemId}).sort(function(a,b){return String(b.created_at).localeCompare(String(a.created_at))||b.version-a.version})}
+function currentSpec(it){return it?specsOf(it.id)[0]||null:null}
+function lineSpec(l){if(l.spec_id){var s=S.specs.find(function(x){return x.id===l.spec_id});if(s)return s}return currentSpec(itemBySku(l.sku))}
+function fnskuOf(sku,fallback){if(fallback)return fallback;var it=itemBySku(sku);if(it&&it.fnsku)return it.fnsku;var c=catBySku(sku).find(function(x){return x.fnsku});return c?c.fnsku:""}
+function famOf(i){return (i.family||"").trim()||"Other products"}
+function rowData(sp){return sp&&sp.data&&sp.data.row?sp.data.row:{}}
+function sheetData(sp){return sp&&sp.data&&sp.data.sheet?sp.data.sheet:{}}
+function openDialog(title,body){
+  var dlg=$("#dlg");dlg.innerHTML='<form method="dialog"><h2>'+esc(title)+'</h2>'+body+'<div class="dlg-actions"><button class="btn ghost" type="button" data-close>Close</button></div></form>';
+  dlg.querySelector("[data-close]").addEventListener("click",function(){dlg.close()});dlg.showModal();
+}
+
+/* data */
+function rpcErr(r){if(r.error){toast("Couldn't reach the server. Check your connection.",5000);throw r.error}
+  if(r.data&&r.data.error){if(r.data.error==="pin"||r.data.error==="locked")lockOut(r.data.error);var e=new Error(r.data.error);e.code=r.data.error;throw e}return r.data}
+async function reload(){
+  var d=await sb.rpc("sc_fac_load",{p:PIN}).then(rpcErr);
+  S.factory=d.factory||{};S.orders=d.orders||[];S.lines=d.lines||[];S.items=d.items||[];S.specs=d.specs||[];S.catalog=d.catalog||[];S.loaded=true;S.at=Date.now();render();
+}
+async function downloadSpec(specId){
+  var sp=S.specs.find(function(s){return s.id===specId});if(!sp)return;
+  if(!sp.file_ready){toast("This file isn't available yet. Please check again later.",4500);return}
+  toast("Downloading…",20000);
+  try{var d=await sb.rpc("sc_fac_file",{p:PIN,spec:specId}).then(rpcErr);
+    var bin=atob(d.b64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    downloadBlob(new Blob([u]),d.name||sp.file_name||"spec-sheet.xlsx");toast("Downloaded",2000);
+  }catch(e){if(e.code==="not_ready")toast("This file isn't available yet. Please check again later.",4500);else if(e.code!=="pin"&&e.code!=="locked")toast("Couldn't download the file.",4000)}
+}
+
+/* navigation */
+var NAV=[{id:"orders",label:"Orders",icon:'<path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16"/>'},
+  {id:"catalog",label:"Catalog",icon:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>'},
+  {id:"items",label:"Item library",icon:'<path d="M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5zM13 14h6v6h-6z"/>'}];
+function renderNav(){var cur=ui.view==="order"?"orders":ui.view;
+  $("#navList").innerHTML=PIN&&S.loaded?NAV.map(function(n){return '<li><a href="#'+n.id+'"'+(cur===n.id?' aria-current="page"':'')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+n.icon+'</svg>'+n.label+'</a></li>'}).join(""):"";
+  $("#facName").textContent=S.loaded&&S.factory.name?S.factory.name:"Supplier portal";
+  $("#lockBtn").style.display=PIN&&S.loaded?"":"none";}
+function route(){var h=location.hash.replace("#","");
+  if(/^order-[0-9a-f\-]{36}$/.test(h)){ui.view="order";ui.orderId=h.slice(6)}else{ui.view=h==="items"?"items":h==="catalog"?"catalog":"orders";ui.orderId=null}
+  render();window.scrollTo(0,0)}
+window.addEventListener("hashchange",route);
+function render(){
+  renderNav();var v=$("#view");document.body.classList.toggle("locked",!PIN||!S.loaded);
+  if(!PIN){v.innerHTML=viewLock();bindLock();return}
+  if(!S.loaded){v.innerHTML='<p class="muted">Loading…</p>';return}
+  if(ui.view==="order"){var o=S.orders.find(function(x){return x.id===ui.orderId});v.innerHTML=o?viewOrder(o):'<p>Order not found. <a href="#orders">Back to orders</a></p>';return}
+  if(ui.view==="catalog"){v.innerHTML=viewCatalog();bindCatalog();return}
+  if(ui.view==="items"){v.innerHTML=viewItems();bindItems();return}
+  v.innerHTML=viewOrders();bindOrders();
+}
+
+/* PIN */
+var lockMsg="";
+function lockOut(kind){PIN="";try{localStorage.removeItem(KEY)}catch(e){}S.loaded=false;lockMsg=kind==="locked"?"Too many wrong PINs. Wait 10 minutes and try again.":kind==="pin"?"Wrong PIN.":"";render()}
+function viewLock(){return '<div class="lock"><h1>Elight supplier portal</h1><p class="lede">Enter the PIN you received from Elight.</p><form id="pinForm" class="panel"><label class="field">PIN<input type="password" name="pin" required autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="Type the PIN"></label><button class="btn" type="submit" style="margin-top:12px;width:100%">Open</button><p class="small" style="color:var(--danger);margin:10px 0 0">'+esc(lockMsg)+'</p></form></div>'}
+function bindLock(){var f=$("#pinForm"),inp=f.querySelector("[name=pin]");inp.focus();
+  f.addEventListener("submit",function(ev){ev.preventDefault();PIN=inp.value.trim();lockMsg="";var b=f.querySelector("button");b.disabled=true;
+    reload().then(function(){try{localStorage.setItem(KEY,PIN)}catch(e){}}).catch(function(){b.disabled=false})})}
+
+/* orders */
+function statusTag(st){var i=statusIdx(st);return '<span class="tag '+(st==="delivered"?"off":i>=4?"ok":"info")+'">'+esc(statusLabel(st))+'</span>'}
+function viewOrders(){
+  var h='<div class="head"><div><h1>Orders</h1><p class="lede">Purchase orders from Elight with quantities, delivery dates and the spec sheet for each item.</p></div></div>';
+  if(!S.orders.length)return h+'<div class="panel empty">No orders yet.</div>';
+  var q=ui.orderQ.trim().toLowerCase(),list=S.orders.filter(function(o){return (ui.orderShow==="all"||o.status!=="delivered")&&(!q||[o.po_number,o.title,o.brand,o.markets,o.pi_number].join(" ").toLowerCase().indexOf(q)>=0||orderLines(o.id).some(function(l){return String(l.sku).toLowerCase().indexOf(q)>=0}))})
+    .sort(function(a,b){return String(b.po_date||"").localeCompare(String(a.po_date||""))});
+  var nOpen=S.orders.filter(function(o){return o.status!=="delivered"}).length;
+  h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="oq" value="'+esc(ui.orderQ)+'" placeholder="PO number, title or SKU"></label>'+
+    '<label class="field">Show<select id="os"><option value="open"'+(ui.orderShow==="open"?" selected":"")+'>Open orders ('+nOpen+')</option><option value="all"'+(ui.orderShow==="all"?" selected":"")+'>All orders ('+S.orders.length+')</option></select></label></div>';
+  if(!list.length)return h+'<div class="panel empty">No orders match.</div>';
+  return h+'<div class="tablewrap"><table><thead><tr><th>PO</th><th>Order</th><th>Markets</th><th>PO date</th><th>Ship by</th><th class="num">Lines</th><th class="num">Pcs</th><th>Status</th></tr></thead><tbody>'+
+    list.map(function(o){return '<tr class="click" data-open="'+o.id+'" tabindex="0"><td class="mono" style="white-space:nowrap"><strong>'+esc(o.po_number||"–")+'</strong></td><td>'+esc(o.title||"")+(o.brand?'<div class="small muted">'+esc(o.brand)+'</div>':'')+'</td><td>'+esc(o.markets||"")+'</td><td style="white-space:nowrap">'+dateLabel(o.po_date)+'</td><td style="white-space:nowrap">'+dateLabel(o.due_date)+'</td><td class="num">'+orderLines(o.id).length+'</td><td class="num">'+qty(orderPcs(o))+'</td><td>'+statusTag(o.status)+'</td></tr>'}).join("")+'</tbody></table></div>';
+}
+function bindOrders(){
+  var q=$("#oq");if(q)q.addEventListener("input",function(){ui.orderQ=q.value;clearTimeout(q._t);q._t=setTimeout(function(){render();var n=$("#oq");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)});
+  var s=$("#os");if(s)s.addEventListener("change",function(){ui.orderShow=s.value;render()});
+}
+function splitKeys(L){var ks=[];L.forEach(function(l){if(l.qty_split)Object.keys(l.qty_split).forEach(function(k){if(ks.indexOf(k)<0)ks.push(k)})});return ks}
+function specCell(l){var sp=lineSpec(l);if(!sp)return '<span class="muted small">Not shared</span>';
+  return '<span class="tag info">v'+esc(sp.version)+'</span> <button class="iconbtn" type="button" data-spec-view="'+esc(sp.file_id)+'">View</button><button class="iconbtn" type="button" data-spec-dl="'+sp.id+'">Download</button>'}
+function viewOrder(o){
+  var L=orderLines(o.id),ks=splitKeys(L),pcs=orderPcs(o);
+  var log={};(o.status_log||[]).forEach(function(e){if(e&&e.status)log[e.status]=e.at});
+  var idx=statusIdx(o.status);
+  var h='<p class="small"><a href="#orders">← Orders</a></p><div class="head"><div><h1>'+esc(orderName(o))+'</h1><p class="lede">'+esc([o.brand,o.markets].filter(Boolean).join(" · "))+'</p></div><div class="toolbar" style="margin:0"><button class="btn ghost" type="button" data-xls="'+o.id+'">Download lines (Excel)</button></div></div>';
+  h+='<div class="cards"><div class="card"><div class="k">Status</div><div class="v" style="font-size:20px">'+esc(statusLabel(o.status))+'</div></div>'+
+    '<div class="card"><div class="k">PO date</div><div class="v" style="font-size:20px">'+(dateLabel(o.po_date)||"–")+'</div></div>'+
+    '<div class="card"><div class="k">Ship by</div><div class="v" style="font-size:20px">'+(dateLabel(o.due_date)||"–")+'</div></div>'+
+    '<div class="card"><div class="k">Total quantity</div><div class="v" style="font-size:20px">'+qty(pcs)+' pcs</div><div class="s">'+plural(L.length,"line")+'</div></div>'+
+    (o.pi_number?'<div class="card"><div class="k">Your PI</div><div class="v mono" style="font-size:18px">'+esc(o.pi_number)+'</div><div class="s">'+(o.pi_date?dateLabel(o.pi_date):"")+'</div></div>':'')+'</div>';
+  h+='<section class="panel"><h2>Progress</h2><ol class="steps">'+STATUSES.map(function(s,i){var done=i<=idx;return '<li class="'+(done?"done":"")+(i===idx?" cur":"")+'"><span>'+esc(s.label)+'</span>'+(done&&log[s.id]?'<small>'+dateLabel(log[s.id])+'</small>':'')+'</li>'}).join("")+'</ol></section>';
+  h+='<div class="tablewrap"><table><thead><tr><th class="num">#</th><th>SKU</th><th>FNSKU</th><th>Product</th><th class="num">Qty</th>'+ks.map(function(k){return '<th class="num">'+esc(k)+'</th>'}).join("")+'<th>Required delivery</th><th>Spec sheet</th></tr></thead><tbody>'+
+    L.map(function(l){var it=itemBySku(l.sku);return '<tr><td class="num small muted">'+esc(l.line_no==null?"":l.line_no)+'</td><td class="mono" style="white-space:nowrap">'+esc(l.sku)+(isDisc(it)?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td class="mono small">'+esc(fnskuOf(l.sku,l.fnsku))+'</td><td>'+esc(l.description||(it&&it.description)||"")+'</td><td class="num"><strong>'+qty(l.qty)+'</strong></td>'+
+      ks.map(function(k){return '<td class="num">'+(l.qty_split&&l.qty_split[k]?qty(l.qty_split[k]):'<span class="muted">–</span>')+'</td>'}).join("")+
+      '<td class="small">'+esc(l.required_delivery||"")+'</td><td class="actions" style="white-space:nowrap">'+specCell(l)+'</td></tr>'}).join("")+
+    '<tr class="sum"><td></td><td colspan="3">Total</td><td class="num">'+qty(pcs)+'</td>'+ks.map(function(k){return '<td class="num">'+qty(L.reduce(function(s,l){return s+(l.qty_split&&+l.qty_split[k]||0)},0))+'</td>'}).join("")+'<td colspan="2"></td></tr></tbody></table></div>';
+  return h;
+}
+function exportOrder(o){
+  if(!window.XLSX){toast("The Excel library didn't load. Refresh and try again.",4000);return}
+  var L=orderLines(o.id),ks=splitKeys(L);
+  var rows=[[orderName(o)],["Brand",o.brand||"","Markets",o.markets||""],["PO date",o.po_date||"","Ship by",o.due_date||""],["Status",statusLabel(o.status)],[],
+    ["#","SKU","FNSKU","Product","Qty"].concat(ks).concat(["Required delivery","Spec sheet"])].concat(L.map(function(l){var sp=lineSpec(l),it=itemBySku(l.sku);
+      return [l.line_no,l.sku,fnskuOf(l.sku,l.fnsku),l.description||(it&&it.description)||"",+l.qty||0].concat(ks.map(function(k){return l.qty_split&&+l.qty_split[k]||""})).concat([l.required_delivery||"",sp?(sp.file_name||"")+" v"+sp.version:""])}))
+    .concat([["","Total","","",L.reduce(function(s,l){return s+(+l.qty||0)},0)]]);
+  var ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:5},{wch:24},{wch:13},{wch:46},{wch:9}].concat(ks.map(function(){return {wch:8}})).concat([{wch:22},{wch:40}]);
+  var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Order lines");
+  XLSX.writeFile(wb,String(o.po_number||"Order").replace(/[^\w.\- ]+/g," ").trim()+" lines.xlsx");
+}
+
+/* catalog */
+function catList(){var q=ui.catQ.trim().toLowerCase();
+  return S.catalog.filter(function(c){return (ui.showDisc||!isDisc(c))&&(!ui.catBrand||c.brand===ui.catBrand)&&(!ui.catMarket||c.market===ui.catMarket)&&(!ui.catFamily||(c.family||"Other products")===ui.catFamily)&&(!q||[c.sku,c.product,c.series,c.family,c.asin,c.fnsku,c.barcode].join(" ").toLowerCase().indexOf(q)>=0)})}
+function ordersWith(sku){var k=normSku(sku),ids={};S.lines.forEach(function(l){if(normSku(l.sku)===k)ids[l.order_id]=1});return S.orders.filter(function(o){return ids[o.id]})}
+function viewCatalog(){
+  var h='<div class="head"><div><h1>Catalog</h1><p class="lede">The products you make for Elight, with their Amazon identifiers.</p></div></div>';
+  if(!S.catalog.length)return h+'<div class="panel empty">No products yet.</div>';
+  var brands=uniq(S.catalog.map(function(c){return c.brand})).sort(),mks=uniq(S.catalog.map(function(c){return c.market})).sort(),
+      fams=uniq(S.catalog.filter(function(c){return (!ui.catBrand||c.brand===ui.catBrand)&&(!ui.catMarket||c.market===ui.catMarket)}).map(function(c){return c.family||"Other products"})).sort();
+  var nDisc=S.catalog.filter(isDisc).length;
+  h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="cq" value="'+esc(ui.catQ)+'" placeholder="SKU, product, ASIN, FNSKU"></label>'+
+    (brands.length>1?'<label class="field">Brand<select id="cb"><option value="">All brands</option>'+brands.map(function(b){return '<option'+(ui.catBrand===b?" selected":"")+'>'+esc(b)+'</option>'}).join("")+'</select></label>':'')+
+    (mks.length>1?'<label class="field">Market<select id="cm"><option value="">All markets</option>'+mks.map(function(m){return '<option'+(ui.catMarket===m?" selected":"")+'>'+esc(m)+'</option>'}).join("")+'</select></label>':'')+
+    '<label class="field">Family<select id="cf"><option value="">All families</option>'+fams.map(function(f){return '<option'+(ui.catFamily===f?" selected":"")+'>'+esc(f)+'</option>'}).join("")+'</select></label>'+
+    (nDisc?'<label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="cd"'+(ui.showDisc?" checked":"")+'> Show discontinued ('+nDisc+')</label>':'')+'</div>';
+  var list=catList();if(!list.length)return h+'<div class="panel empty">No products match.</div>';
+  var g={},order=[];list.forEach(function(c){var k=(c.market||"")+"||"+(c.family||"Other products");if(!g[k]){g[k]=[];order.push(k)}g[k].push(c)});order.sort();
+  var openAll=!!ui.catQ.trim();
+  h+='<div class="toolbar" style="margin:-6px 0 8px"><button class="iconbtn" type="button" data-act="cat-all">Expand all</button><button class="iconbtn" type="button" data-act="cat-none">Collapse all</button></div>';
+  return h+'<div class="tablewrap"><table><thead><tr><th>SKU</th><th>Product</th><th>ASIN</th><th>FNSKU / barcode</th><th>Spec sheet</th><th>On orders</th></tr></thead><tbody>'+
+    order.map(function(k){var p=k.split("||"),rows=g[k],open=openAll||ui.catOpen[k];
+      return '<tr class="grp" data-cat-toggle="'+esc(k)+'"><td colspan="6"><span class="caret">'+(open?"▾":"▸")+'</span> <strong>'+esc(p[1])+'</strong> <span class="small muted">'+esc(p[0])+', '+plural(rows.length,"product")+'</span></td></tr>'+
+        (!open?"":rows.slice().sort(function(a,b){return String(a.sku).localeCompare(String(b.sku))}).map(function(c){var sp=currentSpec(itemBySku(c.sku)),os=ordersWith(c.sku);
+          return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:30px">'+esc(c.sku)+(isDisc(c)?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(c.product||"")+(c.series?'<div class="small muted">'+esc(c.series)+'</div>':'')+'</td><td class="mono small">'+esc(c.asin||"")+'</td><td class="mono small">'+esc(c.fnsku||c.barcode||"")+'</td>'+
+            '<td>'+(sp?'<button class="tag info" type="button" style="border:0;cursor:pointer" data-spec-view="'+esc(sp.file_id)+'">v'+esc(sp.version)+'</button>':'<span class="muted small">–</span>')+'</td>'+
+            '<td class="small">'+(os.length?os.slice(0,3).map(function(o){return '<a href="#order-'+o.id+'">'+esc(o.po_number||o.title||"order")+'</a>'}).join(", ")+(os.length>3?" +"+(os.length-3):""):'<span class="muted">–</span>')+'</td></tr>'}).join(""))}).join("")+'</tbody></table></div>';
+}
+function bindCatalog(){
+  var q=$("#cq");if(q)q.addEventListener("input",function(){ui.catQ=q.value;clearTimeout(q._t);q._t=setTimeout(function(){render();var n=$("#cq");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)});
+  [["#cb","catBrand"],["#cm","catMarket"],["#cf","catFamily"]].forEach(function(x){var e=$(x[0]);if(e)e.addEventListener("change",function(){ui[x[1]]=e.value;if(x[1]!=="catFamily")ui.catFamily="";render()})});
+  var d=$("#cd");if(d)d.addEventListener("change",function(){ui.showDisc=d.checked;render()});
+}
+
+/* item library */
+function libItems(){var q=ui.libQ.trim().toLowerCase();
+  return S.items.filter(function(i){return (ui.showDisc||!isDisc(i))&&(!ui.libFamily||famOf(i)===ui.libFamily)&&(!q||[i.sku,i.description,i.family,i.fnsku,i.asin].join(" ").toLowerCase().indexOf(q)>=0)})}
+function viewItems(){
+  var h='<div class="head"><div><h1>Item library</h1><p class="lede">Every item with its current spec sheet. Open a sheet to see its details, or download the original file.</p></div></div>';
+  if(!S.items.length)return h+'<div class="panel empty">No items yet.</div>';
+  var nDisc=S.items.filter(isDisc).length,fams=uniq(S.items.map(famOf)).sort();
+  h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="lq" value="'+esc(ui.libQ)+'" placeholder="SKU, description, FNSKU"></label>'+
+    '<label class="field">Family<select id="lf"><option value="">All families</option>'+fams.map(function(f){return '<option'+(ui.libFamily===f?" selected":"")+'>'+esc(f)+'</option>'}).join("")+'</select></label>'+
+    (nDisc?'<label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="ld"'+(ui.showDisc?" checked":"")+'> Show discontinued ('+nDisc+')</label>':'')+'</div>';
+  var list=libItems();if(!list.length)return h+'<div class="panel empty">No items match.</div>';
+  var withSpec=list.filter(function(i){return currentSpec(i)}).length;
+  h+='<div class="toolbar" style="margin:-6px 0 8px"><span class="small muted">'+withSpec+' of '+plural(list.length,"item")+' have a spec sheet</span><button class="iconbtn" type="button" data-act="lib-all">Expand all</button><button class="iconbtn" type="button" data-act="lib-none">Collapse all</button></div>';
+  var fg={},forder=[];list.forEach(function(i){var f=famOf(i);if(!fg[f]){fg[f]=[];forder.push(f)}fg[f].push(i)});forder.sort();
+  var openAll=!!ui.libQ.trim();
+  return h+'<div class="tablewrap"><table><thead><tr><th>Spec sheet / SKU</th><th>Description</th><th>FNSKU</th><th>Product size</th><th>Master carton</th><th></th></tr></thead><tbody>'+
+    forder.map(function(f){var its=fg[f],open=openAll||ui.libOpen[f],nS=its.filter(function(i){return currentSpec(i)}).length;
+      var head='<tr class="grp" data-lib-toggle="'+esc(f)+'"><td colspan="6"><span class="caret">'+(open?"▾":"▸")+'</span> <strong>'+esc(f)+'</strong> <span class="small muted">'+plural(its.length,"item")+', '+nS+' with spec sheets</span></td></tr>';
+      if(!open)return head;
+      var bk={},bo=[];its.forEach(function(i){var sp=currentSpec(i),k=sp?sp.file_id+"|"+sp.version:"none";if(!bk[k]){bk[k]={sp:sp,items:[]};bo.push(k)}bk[k].items.push(i)});
+      bo.sort(function(a,b){return (a==="none")-(b==="none")});
+      return head+bo.map(function(k){var b=bk[k],sp=b.sp;
+        var sh='<tr class="sub" style="background:var(--rule-soft)"><td colspan="5" style="padding-left:30px">'+(sp?'<strong>'+esc(sp.file_name||"Spec sheet")+'</strong> <span class="tag info">v'+esc(sp.version)+'</span> <span class="small muted">'+dateLabel(sp.created_at)+'</span>':'<span class="muted">No spec sheet shared yet</span>')+'</td><td class="actions">'+(sp?'<button class="iconbtn" type="button" data-spec-view="'+esc(sp.file_id)+'">View</button><button class="iconbtn" type="button" data-spec-dl="'+sp.id+'">Download</button>':'')+'</td></tr>';
+        return sh+b.items.slice().sort(function(x,y){return String(x.sku).localeCompare(String(y.sku))}).map(function(i){var r=rowData(currentSpec(i));
+          return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:52px">'+esc(i.sku)+(isDisc(i)?' <span class="tag off" style="font-family:var(--font)">Discontinued'+(i.replaced_by?', replaced by '+esc(i.replaced_by):'')+'</span>':'')+'</td><td>'+esc(i.description||r.product||"")+'</td><td class="mono small">'+esc(i.fnsku||r.fnsku||r.barcode||"")+'</td><td class="small">'+esc(r.productDims||i.size||"")+'</td><td class="small">'+esc([r.masterDims,r.units?r.units+" pcs":""].filter(Boolean).join(", "))+'</td><td></td></tr>'}).join("")}).join("")}).join("")+'</tbody></table></div>';
+}
+function bindItems(){
+  var q=$("#lq");if(q)q.addEventListener("input",function(){ui.libQ=q.value;clearTimeout(q._t);q._t=setTimeout(function(){render();var n=$("#lq");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)});
+  var f=$("#lf");if(f)f.addEventListener("change",function(){ui.libFamily=f.value;render()});
+  var d=$("#ld");if(d)d.addEventListener("change",function(){ui.showDisc=d.checked;render()});
+}
+/* spec sheet details */
+function showSheet(fileId){
+  var specs=S.specs.filter(function(s){return s.file_id===fileId});if(!specs.length)return;
+  var latest=specs.slice().sort(function(a,b){return String(b.created_at).localeCompare(String(a.created_at))})[0],sh=sheetData(latest),fac=sh.factory||{};
+  var rows=specs.filter(function(s){return s.version===latest.version}).map(function(s){var it=S.items.find(function(i){return i.id===s.item_id});return {sku:it?it.sku:(rowData(s).sku||""),r:rowData(s),id:s.id}});
+  rows.sort(function(a,b){return String(a.sku).localeCompare(String(b.sku))});
+  var cols=ROW_FIELDS.filter(function(f){return rows.some(function(x){return x.r[f[0]]})});
+  var info=[["Factory",fac.name],["Address",fac.address],["Contact",[fac.contact,fac.email,fac.phone].filter(Boolean).join(" · ")],["Sheet version",sh.version],["Updated",[sh.updatedBy,sh.updatedOn].filter(Boolean).join(", ")]]
+    .concat(SHEET_FIELDS.map(function(f){return [f[1],sh[f[0]]]})).filter(function(x){return x[1]!=null&&String(x[1]).trim()!==""});
+  var parts=Array.isArray(sh.parts)?sh.parts.map(function(p){return typeof p==="string"?p:Object.keys(p).map(function(k){return p[k]}).filter(Boolean).join(" · ")}).filter(Boolean):[];
+  var body='<p class="small muted" style="margin:0">'+esc(latest.file_name||"")+' · version '+esc(latest.version)+' · shared '+dateLabel(latest.created_at)+'</p>'+
+    (sh.title?'<p style="margin:0"><strong>'+esc(sh.title)+'</strong></p>':'')+
+    (info.length?'<div class="tablewrap"><table><tbody>'+info.map(function(x){return '<tr><td class="small muted" style="width:34%">'+esc(x[0])+'</td><td>'+esc(x[1])+'</td></tr>'}).join("")+'</tbody></table></div>':'')+
+    '<div class="tablewrap" style="max-height:340px;overflow:auto"><table><thead><tr><th>SKU</th>'+cols.map(function(f){return '<th>'+esc(f[1])+'</th>'}).join("")+'</tr></thead><tbody>'+
+      rows.map(function(x){return '<tr><td class="mono" style="white-space:nowrap">'+esc(x.sku)+'</td>'+cols.map(function(f){return '<td class="small">'+esc(x.r[f[0]]||"")+'</td>'}).join("")+'</tr>'}).join("")+'</tbody></table></div>'+
+    (parts.length?'<div><div class="small" style="font-weight:700;margin-bottom:4px">Parts and materials</div><ul class="small" style="margin:0;padding-left:18px">'+parts.map(function(p){return '<li>'+esc(p)+'</li>'}).join("")+'</ul></div>':'')+
+    (Array.isArray(sh.notes)&&sh.notes.length?'<div class="small"><strong>Notes:</strong> '+sh.notes.map(esc).join("; ")+'</div>':'')+
+    '<p style="margin:0"><button class="btn small" type="button" data-spec-dl="'+latest.id+'">Download the original file</button></p>';
+  openDialog("Spec sheet",body);
+}
+
+/* clicks */
+document.addEventListener("click",function(ev){
+  var t;
+  if((t=ev.target.closest("[data-spec-dl]"))){downloadSpec(t.dataset.specDl);return}
+  if((t=ev.target.closest("[data-spec-view]"))){showSheet(t.dataset.specView);return}
+  if((t=ev.target.closest("[data-xls]"))){var o=S.orders.find(function(x){return x.id===t.dataset.xls});if(o)exportOrder(o);return}
+  if((t=ev.target.closest("tr[data-open]"))){location.hash="order-"+t.dataset.open;return}
+  if((t=ev.target.closest("tr[data-cat-toggle]"))){ui.catOpen[t.dataset.catToggle]=!ui.catOpen[t.dataset.catToggle];render();return}
+  if((t=ev.target.closest("tr[data-lib-toggle]"))){ui.libOpen[t.dataset.libToggle]=!ui.libOpen[t.dataset.libToggle];render();return}
+  if((t=ev.target.closest("[data-act]"))){var a=t.dataset.act;
+    if(a==="lock"){lockOut("");return}
+    if(a==="cat-all"){catList().forEach(function(c){ui.catOpen[(c.market||"")+"||"+(c.family||"Other products")]=true});render();return}
+    if(a==="cat-none"){ui.catOpen={};render();return}
+    if(a==="lib-all"){libItems().forEach(function(i){ui.libOpen[famOf(i)]=true});render();return}
+    if(a==="lib-none"){ui.libOpen={};render();return}}
+});
+document.addEventListener("keydown",function(ev){if(ev.key==="Enter"){var t=ev.target.closest&&ev.target.closest("tr[data-open]");if(t)location.hash="order-"+t.dataset.open}});
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&PIN&&S.loaded&&Date.now()-(S.at||0)>300000&&!$("#dlg").open)reload().catch(function(){})});
+
+/* boot */
+route();
+if(!window.supabase){$("#view").innerHTML='<p>Couldn\'t load the page. Check your connection and refresh.</p>';return}
+sb=window.supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+if(PIN)reload().catch(function(){});
+})();
+
+</script>
+</body>
+</html>
