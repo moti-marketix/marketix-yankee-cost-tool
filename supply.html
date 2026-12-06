@@ -153,7 +153,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="factory-access">Factory access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 6 Dec, 18:15</span>
+      <span class="small" style="opacity:.7">Version 6 Dec, 18:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -621,8 +621,8 @@ function catSpecStatus(c){
 function catOrders(c){var k=catKey(c.sku),ids={};S.lines.forEach(function(l){if(catKey(l.sku)===k)ids[l.order_id]=1});
   return S.orders.filter(function(o){return ids[o.id]}).sort(function(a,b){return String(b.po_date||"").localeCompare(String(a.po_date||""))})}
 /* supplier per catalog product: set on the catalog, else taken from the library item, its spec sheet or its latest order */
-/* one product per ASIN (else per SKU) across markets; the US/CA/EU listing order picks the main row */
-function catProdKey(c){var a=String(c.asin||"").trim().toUpperCase();return /^B0[A-Z0-9]{8}$/.test(a)?"A:"+a:"S:"+catKey(c.sku)}
+/* one product per SKU + ASIN across markets; the US/CA/EU listing order picks the main row */
+function catProdKey(c){return catKey(c.sku)+"|"+String(c.asin||"").trim().toUpperCase()}
 function catProducts(list){var m={},out=[];list.forEach(function(c){var k=catProdKey(c);if(!m[k]){m[k]={key:k,rows:[]};out.push(m[k])}m[k].rows.push(c)});
   out.forEach(function(p){p.rows.sort(function(a,b){return CAT_MARKETS.indexOf(a.market)-CAT_MARKETS.indexOf(b.market)});p.main=p.rows[0];p.fam=p.main.family||"No family"});return out}
 function famSupplier(fam){var m=(S.settings||{}).family_suppliers||{};return m[fam||"No family"]||null}

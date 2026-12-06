@@ -152,7 +152,7 @@ tr.click{cursor:pointer}
     <ul id="navList"></ul>
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
-      <span class="small" style="opacity:.7">View only · Version 6 Dec, 18:15</span>
+      <span class="small" style="opacity:.7">View only · Version 6 Dec, 18:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -319,7 +319,7 @@ function viewCatalog(){
     (nDisc?'<label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="cd"'+(ui.showDisc?" checked":"")+'> Show discontinued ('+nDisc+')</label>':'')+'</div>';
   var list=catList();if(!list.length)return h+'<div class="panel empty">No products match.</div>';
   var MK=["US","CA","EU"],mi=function(m){var i=MK.indexOf(m);return i<0?9:i};
-  var pk=function(c){var a=String(c.asin||"").trim().toUpperCase();return /^B0[A-Z0-9]{8}$/.test(a)?"A:"+a:"S:"+normSku(c.sku)};
+  var pk=function(c){return normSku(c.sku)+"|"+String(c.asin||"").trim().toUpperCase()};
   var pm={},prods=[];list.forEach(function(c){var k=pk(c);if(!pm[k]){pm[k]={rows:[]};prods.push(pm[k])}pm[k].rows.push(c)});
   prods.forEach(function(p){p.rows.sort(function(a,b){return mi(a.market)-mi(b.market)});p.main=p.rows[0];p.fam=p.main.family||"Other products"});
   var g={},order=[];prods.forEach(function(p){if(!g[p.fam]){g[p.fam]=[];order.push(p.fam)}g[p.fam].push(p)});order.sort();
