@@ -153,7 +153,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="factory-access">Factory access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 6 Dec, 16:00</span>
+      <span class="small" style="opacity:.7">Version 6 Dec, 16:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -621,8 +621,10 @@ function catSpecStatus(c){
 function catOrders(c){var k=catKey(c.sku),ids={};S.lines.forEach(function(l){if(catKey(l.sku)===k)ids[l.order_id]=1});
   return S.orders.filter(function(o){return ids[o.id]}).sort(function(a,b){return String(b.po_date||"").localeCompare(String(a.po_date||""))})}
 /* supplier per catalog product: set on the catalog, else taken from the library item, its spec sheet or its latest order */
+function famSupplier(fam){var m=(S.settings||{}).family_suppliers||{};return m[fam||"No family"]||null}
 function catSupplier(c){
   if(c.supplier)return {name:c.supplier,src:"set"};
+  var fs=famSupplier(c.family);if(fs)return {name:fs,src:"family"};
   var it=itemBySku(c.sku);if(it&&it.supplier)return {name:knownName(it.supplier),src:"item library"};
   if(it){var sp=specsFor(it.id).find(function(s){return s.supplier});if(sp)return {name:knownName(sp.supplier),src:"spec sheet"}}
   var o=catOrders(c).find(function(x){return x.supplier});if(o)return {name:knownName(o.supplier),src:"order "+(o.po_number||"")};
@@ -686,10 +688,12 @@ function viewCatalog(){
       order.map(function(k){var g=groups[k],p=k.split("||"),open=openAll||ui.catOpen[k];
         var ok=g.filter(function(c){return catSpecStatus(c).k==="ok"}).length;
         var noSup=g.filter(function(c){return !catSupplier(c)}).length,sups=uniq(g.map(function(c){var s=catSupplier(c);return s&&s.name}));
-        return '<tr class="grp" data-cat-toggle="'+esc(k)+'"><td colspan="5"><span class="caret">'+(open?'▾':'▸')+'</span> <strong>'+esc(p[1])+'</strong> <span class="small muted">'+esc(p[0])+', '+plural(g.length,"product")+'</span></td><td class="small">'+(sups.length?esc(sups.join(", ")):'')+(noSup?' <span class="tag warn">'+noSup+' missing</span>':'')+' <button class="iconbtn" type="button" data-cat-supfam="'+esc(k)+'">Set</button></td><td colspan="3"><span class="tag '+(ok===g.length?"ok":ok?"info":"warn")+'">'+ok+' of '+g.length+' with complete spec</span> <button class="iconbtn" type="button" data-pack="'+esc(k)+'">Packaging sheet</button></td></tr>'+
+        return '<tr class="grp" data-cat-toggle="'+esc(k)+'"><td colspan="5"><span class="caret">'+(open?'▾':'▸')+'</span> <strong>'+esc(p[1])+'</strong> <span class="small muted">'+esc(p[0])+', '+plural(g.length,"product")+'</span></td><td class="small">'+(function(){var fs=famSupplier(p[1]),other=uniq(g.filter(function(c){return c.supplier}).map(function(c){return c.supplier})).filter(function(s){return s!==fs});
+          return '<input class="supin" list="catSupL" data-fam-sup="'+esc(p[1])+'" value="'+esc(fs||"")+'" placeholder="'+esc(fs?"":(sups.length===1&&!noSup?sups[0]:"Family supplier"))+'" title="Supplier for every product in '+esc(p[1])+', including products added later" style="width:140px;padding:4px 6px;font-size:13px;font-weight:600'+(!fs&&noSup?';border-color:var(--warn);background:var(--warn-soft)':'')+'">'+
+            (noSup?' <span class="tag warn">'+noSup+' missing</span>':'')+(other.length?'<div class="muted" style="font-size:12px">Own supplier: '+esc(other.join(", "))+'</div>':'')})()+'</td><td colspan="3"><span class="tag '+(ok===g.length?"ok":ok?"info":"warn")+'">'+ok+' of '+g.length+' with complete spec</span> <button class="iconbtn" type="button" data-pack="'+esc(k)+'">Packaging sheet</button></td></tr>'+
           (!open?'':g.slice().sort(function(a,b){return String(a.sku).localeCompare(String(b.sku))}).map(function(c){var os=catOrders(c);
             return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:30px">'+esc(c.sku)+(c.status==="discontinued"?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(c.product||"")+'</td><td class="small">'+esc(c.series||"")+'</td><td class="small mono">'+esc(c.asin||"")+'</td><td class="small mono">'+esc(c.fnsku||c.barcode||"")+'</td>'+
-              (function(){var s=catSupplier(c);return '<td><input class="supin" list="catSupL" data-cat-sup="'+c.id+'" value="'+esc(c.supplier||"")+'" placeholder="'+esc(s?s.name:"Missing")+'" title="'+esc(s?(s.src==="set"?"Set on the catalog":"From the "+s.src+". Type to set it on the catalog."):"No supplier yet. Type or pick one.")+'" style="width:140px;padding:4px 6px;font-size:13px'+(s?'':';border-color:var(--warn);background:var(--warn-soft)')+'"></td>'})()+
+              (function(){var s=catSupplier(c);return '<td><input class="supin" list="catSupL" data-cat-sup="'+c.id+'" value="'+esc(c.supplier||"")+'" placeholder="'+esc(s?s.name:"Missing")+'" title="'+esc(s?(s.src==="set"?"Set for this product only. Clear it to use the family supplier.":s.src==="family"?"From the family. Type to give this product its own supplier.":"From the "+s.src+". Type to set it on the catalog."):"No supplier yet. Set it on the family row, or type one for this product.")+'" style="width:140px;padding:4px 6px;font-size:13px'+(s?'':';border-color:var(--warn);background:var(--warn-soft)')+'"></td>'})()+
               '<td>'+catSpecStatus(c).html+'</td><td class="small">'+(os.length?os.slice(0,2).map(function(o){return '<a href="#order-'+o.id+'">'+esc(o.po_number||o.title||"order")+'</a>'}).join(", ")+(os.length>2?" +"+(os.length-2):""):'<span class="muted">–</span>')+'</td>'+
               '<td class="actions"><button class="iconbtn" type="button" data-cat-edit="'+c.id+'">Edit</button><button class="iconbtn del" type="button" data-cat-del="'+c.id+'">Delete</button></td></tr>'}).join(""))}).join("")+
       '</tbody></table></div>';
@@ -707,6 +711,15 @@ function bindCatalog(){
   var m=$("#catM");if(m)m.addEventListener("change",function(){ui.catMarket=m.value;ui.catFamily="";render()});
   var f=$("#catF");if(f)f.addEventListener("change",function(){ui.catFamily=f.value;render()});
   var ns=$("#catNS");if(ns)ns.addEventListener("change",function(){ui.catNoSpec=ns.checked;render()});
+  document.querySelectorAll("input[data-fam-sup]").forEach(function(inp){
+    inp.addEventListener("click",function(ev){ev.stopPropagation()});
+    inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();inp.blur()}});
+    inp.addEventListener("change",async function(){var fam=inp.dataset.famSup,v=inp.value.trim()?knownName(inp.value.trim()):null;
+      var m=Object.assign({},(S.settings||{}).family_suppliers||{});if(v)m[fam]=v;else delete m[fam];
+      await api.settings(Object.assign({},S.settings||{},{family_suppliers:m}));await reload();
+      var n=S.catalog.filter(function(c){return (c.family||"No family")===fam}).length;
+      toast(v?fam+": "+v+" for "+plural(n,"product")+" (all markets)":"Family supplier cleared for "+fam,3500)});
+  });
   var nsu=$("#catNSup");if(nsu)nsu.addEventListener("change",function(){ui.catNoSup=nsu.checked;render()});
   document.querySelectorAll("input[data-cat-sup]").forEach(function(inp){
     inp.addEventListener("click",function(ev){ev.stopPropagation()});
@@ -1775,7 +1788,7 @@ function editSettings(){
     inputF("Default deposit %","default_deposit",s.default_deposit!=null?s.default_deposit:20,"number",'step="0.01" style="width:120px"')+
     '<hr style="border:0;border-top:1px solid var(--rule);width:100%">'+inputF("New team PIN (leave empty to keep the current one)","newpin","","password",'minlength="6" autocomplete="new-password"'),"Save").then(async function(fd){
     if(!fd)return;var n={company_name:fv(fd,"company_name"),company_address:fv(fd,"company_address"),company_ids:fv(fd,"company_ids"),company_contact:fv(fd,"company_contact"),default_deposit:num(fv(fd,"default_deposit"))};
-    await api.settings(n);var np=fv(fd,"newpin");
+    await api.settings(Object.assign({},S.settings||{},n));var np=fv(fd,"newpin");
     if(np){await api.setPin(np);PIN=np;try{localStorage.setItem("elight-sc-pin",np)}catch(e){}toast("Settings and PIN saved. Share the new PIN with the team.",4000)}else toast("Settings saved");
     await reload();
   });
