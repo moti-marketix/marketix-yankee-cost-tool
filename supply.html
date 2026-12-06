@@ -153,7 +153,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="factory-access">Factory access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 6 Dec, 17:00</span>
+      <span class="small" style="opacity:.7">Version 6 Dec, 18:15</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -621,6 +621,10 @@ function catSpecStatus(c){
 function catOrders(c){var k=catKey(c.sku),ids={};S.lines.forEach(function(l){if(catKey(l.sku)===k)ids[l.order_id]=1});
   return S.orders.filter(function(o){return ids[o.id]}).sort(function(a,b){return String(b.po_date||"").localeCompare(String(a.po_date||""))})}
 /* supplier per catalog product: set on the catalog, else taken from the library item, its spec sheet or its latest order */
+/* one product per ASIN (else per SKU) across markets; the US/CA/EU listing order picks the main row */
+function catProdKey(c){var a=String(c.asin||"").trim().toUpperCase();return /^B0[A-Z0-9]{8}$/.test(a)?"A:"+a:"S:"+catKey(c.sku)}
+function catProducts(list){var m={},out=[];list.forEach(function(c){var k=catProdKey(c);if(!m[k]){m[k]={key:k,rows:[]};out.push(m[k])}m[k].rows.push(c)});
+  out.forEach(function(p){p.rows.sort(function(a,b){return CAT_MARKETS.indexOf(a.market)-CAT_MARKETS.indexOf(b.market)});p.main=p.rows[0];p.fam=p.main.family||"No family"});return out}
 function famSupplier(fam){var m=(S.settings||{}).family_suppliers||{};return m[fam||"No family"]||null}
 function catSupplier(c){
   if(c.supplier)return {name:c.supplier,src:"set"};
@@ -665,7 +669,7 @@ function viewCatalog(){
   var h='<div class="head"><div><h1>Catalog</h1><p class="lede">Every product you sell. Each SKU is checked against the spec sheet library and your orders.</p></div><div class="toolbar" style="margin:0">'+(S.catalog.some(function(c){return c.brand==="Evercover"})?'':'<button class="btn ghost" type="button" data-act="cat-seed-ec">Load EVERCOVER catalog</button>')+'<button class="btn ghost" type="button" data-act="cat-import">Update from Excel</button><button class="btn" type="button" data-act="cat-add">Add product</button></div></div>';
   if(!S.catalog.length)return h+'<div class="panel empty"><div>The catalog is empty.</div><p class="small">Load the 207 products from your CATALOG sheet (US and EU, without the items marked D, and with the V4 liner pads only), or update from an Excel export later.</p><button class="btn" type="button" data-act="cat-seed">Load the catalog</button></div>';
   var all=S.catalog,st={ok:0,gaps:0,none:0,disc:0};all.forEach(function(c){st[catSpecStatus(c).k]++});var gaps=catalogGaps();
-  h+='<div class="cards"><div class="card"><div class="k">Products</div><div class="v">'+uniq(all.map(function(c){return catKey(c.sku)})).length+'</div><div class="s">Listings: '+CAT_MARKETS.filter(function(m){return all.some(function(c){return c.market===m})}).map(function(m){return m+" "+all.filter(function(c){return c.market===m}).length}).join(", ")+'</div></div>'+
+  h+='<div class="cards"><div class="card"><div class="k">Products</div><div class="v">'+catProducts(all).length+'</div><div class="s">Listings: '+CAT_MARKETS.filter(function(m){return all.some(function(c){return c.market===m})}).map(function(m){return m+" "+all.filter(function(c){return c.market===m}).length}).join(", ")+'</div></div>'+
     '<div class="card"><div class="k">With a complete spec sheet</div><div class="v">'+st.ok+'</div></div>'+
     '<div class="card"><div class="k">Spec sheet missing details</div><div class="v">'+st.gaps+'</div></div>'+
     '<div class="card"><div class="k">No spec sheet</div><div class="v">'+(st.none+st.disc)+'</div><div class="s">'+(st.disc?st.disc+' discontinued in library':'')+'</div></div>'+
@@ -676,32 +680,34 @@ function viewCatalog(){
     '<label class="field">Market<select id="catM"><option value="">All markets</option>'+CAT_MARKETS.map(function(m){return '<option'+(ui.catMarket===m?' selected':'')+'>'+m+'</option>'}).join("")+'</select></label>'+
     '<label class="field">Family<select id="catF"><option value="">All families</option>'+fams.map(function(f){return '<option'+(ui.catFamily===f?' selected':'')+'>'+esc(f)+'</option>'}).join("")+'</select></label>'+
     '<label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="catNS"'+(ui.catNoSpec?' checked':'')+'> Only without a spec sheet</label>'+
-    '<label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="catNSup"'+(ui.catNoSup?' checked':'')+'> Only without a supplier ('+all.filter(function(c){return !catSupplier(c)}).length+')</label></div><datalist id="catSupL">'+supOptions()+'</datalist>';
+    '<label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="catNSup"'+(ui.catNoSup?' checked':'')+'> Only without a supplier ('+catProducts(all).filter(function(p){return !catSupplier(p.main)}).length+')</label></div><datalist id="catSupL">'+supOptions()+'</datalist>';
   var list=catalogList();
   if(!list.length)h+='<div class="panel empty">No products match.</div>';
   else{
-    /* one line per product: the same SKU in several markets is merged, its markets listed */
-    var groups={},order=[];list.forEach(function(c){var fam=c.family||"No family";if(!groups[fam]){groups[fam]={};order.push(fam)}var g=groups[fam],sk=catKey(c.sku);(g[sk]=g[sk]||[]).push(c)});
+    /* one line per product (same ASIN, or same SKU when there is no ASIN), its markets listed */
+    var groups={},order=[];catProducts(list).forEach(function(p){if(!groups[p.fam]){groups[p.fam]=[];order.push(p.fam)}groups[p.fam].push(p)});
     order.sort(function(a,b){return a.localeCompare(b)});
     var openAll=!!(ui.catQuery||ui.catNoSpec||ui.catNoSup);
-    var mkOrder=function(a,b){return CAT_MARKETS.indexOf(a.market)-CAT_MARKETS.indexOf(b.market)};
-    var perMk=function(rows,f){var vals=rows.map(function(c){return c[f]||(f==="fnsku"?c.barcode:"")||""});var u=uniq(vals);
-      if(u.length<=1)return esc(u[0]||"");return rows.map(function(c,i){return '<span class="muted">'+esc(c.market)+':</span> '+esc(vals[i]||"–")}).join("<br>")};
+    var perMk=function(rows,f){var by={},ord=[];rows.forEach(function(c){var v=c[f]||(f==="fnsku"?c.barcode:"")||"";if(!(v in by)){by[v]=[];ord.push(v)}by[v].push(c.market)});
+      if(ord.length<=1)return esc(ord[0]||"");return ord.map(function(v){return '<span class="muted">'+esc(by[v].join(", "))+':</span> '+esc(v||"–")}).join("<br>")};
     h+='<div class="toolbar" style="margin:-6px 0 8px"><button class="iconbtn" type="button" data-act="cat-expand">Expand all</button><button class="iconbtn" type="button" data-act="cat-collapse">Collapse all</button></div>';
     h+='<div class="tablewrap"><table><thead><tr><th>SKU</th><th>Product</th><th>Markets</th><th>ASIN</th><th>FNSKU / barcode</th><th>Supplier</th><th>Spec sheet</th><th>On orders</th><th></th></tr></thead><tbody>'+
-      order.map(function(fam){var prods=groups[fam],keys=Object.keys(prods).sort(function(a,b){return String(prods[a][0].sku).localeCompare(String(prods[b][0].sku))}),open=openAll||ui.catOpen[fam];
-        var g=[].concat.apply([],keys.map(function(x){return prods[x]})),mks=uniq(g.map(function(c){return c.market})).sort(function(a,b){return CAT_MARKETS.indexOf(a)-CAT_MARKETS.indexOf(b)});
-        var ok=keys.filter(function(x){return catSpecStatus(prods[x][0]).k==="ok"}).length,noSup=keys.filter(function(x){return !catSupplier(prods[x][0])}).length,sups=uniq(keys.map(function(x){var s=catSupplier(prods[x][0]);return s&&s.name}));
+      order.map(function(fam){var prods=groups[fam].sort(function(a,b){return String(a.main.sku).localeCompare(String(b.main.sku))}),open=openAll||ui.catOpen[fam];
+        var g=[].concat.apply([],prods.map(function(p){return p.rows})),mks=uniq(g.map(function(c){return c.market})).sort(function(a,b){return CAT_MARKETS.indexOf(a)-CAT_MARKETS.indexOf(b)});
+        var ok=prods.filter(function(p){return catSpecStatus(p.main).k==="ok"}).length,noSup=prods.filter(function(p){return !catSupplier(p.main)}).length,sups=uniq(prods.map(function(p){var s=catSupplier(p.main);return s&&s.name}));
         var packKey=(mks[0]||"US")+"||"+fam;
-        return '<tr class="grp" data-cat-toggle="'+esc(fam)+'"><td colspan="5"><span class="caret">'+(open?'▾':'▸')+'</span> <strong>'+esc(fam)+'</strong> <span class="small muted">'+plural(keys.length,"product")+' · '+esc(mks.join(", "))+'</span></td><td class="small">'+(function(){var fs=famSupplier(fam),other=uniq(g.filter(function(c){return c.supplier}).map(function(c){return c.supplier})).filter(function(s){return s!==fs});
+        return '<tr class="grp" data-cat-toggle="'+esc(fam)+'"><td colspan="5"><span class="caret">'+(open?'▾':'▸')+'</span> <strong>'+esc(fam)+'</strong> <span class="small muted">'+plural(prods.length,"product")+' · '+esc(mks.join(", "))+'</span></td><td class="small">'+(function(){var fs=famSupplier(fam),other=uniq(g.filter(function(c){return c.supplier}).map(function(c){return c.supplier})).filter(function(s){return s!==fs});
           return '<input class="supin" list="catSupL" data-fam-sup="'+esc(fam)+'" value="'+esc(fs||"")+'" placeholder="'+esc(fs?"":(sups.length===1&&!noSup?sups[0]:"Family supplier"))+'" title="Supplier for every product in '+esc(fam)+', including products added later" style="width:140px;padding:4px 6px;font-size:13px;font-weight:600'+(!fs&&noSup?';border-color:var(--warn);background:var(--warn-soft)':'')+'">'+
-            (noSup?' <span class="tag warn">'+noSup+' missing</span>':'')+(other.length?'<div class="muted" style="font-size:12px">Own supplier: '+esc(other.join(", "))+'</div>':'')})()+'</td><td colspan="3"><span class="tag '+(ok===keys.length?"ok":ok?"info":"warn")+'">'+ok+' of '+keys.length+' with complete spec</span> <button class="iconbtn" type="button" data-pack="'+esc(packKey)+'">Packaging sheet</button></td></tr>'+
-          (!open?'':keys.map(function(x){var rows=prods[x].slice().sort(mkOrder),c=rows[0],os=catOrders(c),disc=rows.every(function(r){return r.status==="discontinued"});
-            var prodNames=uniq(rows.map(function(r){return r.product||""}));
-            return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:30px">'+esc(c.sku)+(disc?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(prodNames[0]||"")+'</td><td class="small">'+rows.map(function(r){return '<span class="tag'+(r.status==="discontinued"?" off":"")+'" style="margin:1px">'+esc(r.market)+'</span>'}).join("")+'</td><td class="small mono">'+perMk(rows,"asin")+'</td><td class="small mono">'+perMk(rows,"fnsku")+'</td>'+
-              (function(){var s=catSupplier(c);return '<td><input class="supin" list="catSupL" data-cat-sup="'+c.id+'" value="'+esc(c.supplier||"")+'" placeholder="'+esc(s?s.name:"Missing")+'" title="'+esc(s?(s.src==="set"?"Set for this product only. Clear it to use the family supplier.":s.src==="family"?"From the family. Type to give this product its own supplier.":"From the "+s.src+". Type to set it on the catalog."):"No supplier yet. Set it on the family row, or type one for this product.")+'" style="width:140px;padding:4px 6px;font-size:13px'+(s?'':';border-color:var(--warn);background:var(--warn-soft)')+'"></td>'})()+
+            (noSup?' <span class="tag warn">'+noSup+' missing</span>':'')+(other.length?'<div class="muted" style="font-size:12px">Own supplier: '+esc(other.join(", "))+'</div>':'')})()+'</td><td colspan="3"><span class="tag '+(ok===prods.length?"ok":ok?"info":"warn")+'">'+ok+' of '+prods.length+' with complete spec</span> <button class="iconbtn" type="button" data-pack="'+esc(packKey)+'">Packaging sheet</button></td></tr>'+
+          (!open?'':prods.map(function(p){var rows=p.rows,c=p.main,disc=rows.every(function(r){return r.status==="discontinued"});
+            var os=uniq([].concat.apply([],rows.map(function(r){return catOrders(r)})).map(function(o){return o.id})).map(function(id){return S.orders.find(function(o){return o.id===id})});
+            var skus=uniq(rows.map(function(r){return r.sku}));
+            var skuHtml=skus.length===1?esc(skus[0]):skus.map(function(s){return esc(s)+' <span class="muted" style="font-family:var(--font)">'+esc(rows.filter(function(r){return r.sku===s}).map(function(r){return r.market}).join(", "))+'</span>'}).join("<br>");
+            var ids=rows.map(function(r){return r.id}).join(",");
+            return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:30px">'+skuHtml+(disc?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(c.product||"")+'</td><td class="small">'+rows.map(function(r){return '<span class="tag'+(r.status==="discontinued"?" off":"")+'" style="margin:1px">'+esc(r.market)+'</span>'}).join("")+'</td><td class="small mono">'+perMk(rows,"asin")+'</td><td class="small mono">'+perMk(rows,"fnsku")+'</td>'+
+              (function(){var s=catSupplier(c);return '<td><input class="supin" list="catSupL" data-cat-sup="'+ids+'" value="'+esc(c.supplier||"")+'" placeholder="'+esc(s?s.name:"Missing")+'" title="'+esc(s?(s.src==="set"?"Set for this product only. Clear it to use the family supplier.":s.src==="family"?"From the family. Type to give this product its own supplier.":"From the "+s.src+". Type to set it on the catalog."):"No supplier yet. Set it on the family row, or type one for this product.")+'" style="width:140px;padding:4px 6px;font-size:13px'+(s?'':';border-color:var(--warn);background:var(--warn-soft)')+'"></td>'})()+
               '<td>'+catSpecStatus(c).html+'</td><td class="small">'+(os.length?os.slice(0,2).map(function(o){return '<a href="#order-'+o.id+'">'+esc(o.po_number||o.title||"order")+'</a>'}).join(", ")+(os.length>2?" +"+(os.length-2):""):'<span class="muted">–</span>')+'</td>'+
-              '<td class="actions"><button class="iconbtn" type="button" data-cat-editp="'+rows.map(function(r){return r.id}).join(",")+'">Edit</button><button class="iconbtn del" type="button" data-cat-delp="'+rows.map(function(r){return r.id}).join(",")+'">Delete</button></td></tr>'}).join(""))}).join("")+
+              '<td class="actions"><button class="iconbtn" type="button" data-cat-editp="'+ids+'">Edit</button><button class="iconbtn del" type="button" data-cat-delp="'+ids+'">Delete</button></td></tr>'}).join(""))}).join("")+
       '</tbody></table></div>';
   }
   if(gaps.lib.length||gaps.ord.length){
@@ -730,8 +736,8 @@ function bindCatalog(){
   document.querySelectorAll("input[data-cat-sup]").forEach(function(inp){
     inp.addEventListener("click",function(ev){ev.stopPropagation()});
     inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();inp.blur()}});
-    inp.addEventListener("change",async function(){var c=S.catalog.find(function(x){return x.id===inp.dataset.catSup});if(!c)return;var v=inp.value.trim();
-      if((v||null)===(c.supplier||null))return;var n=await setCatSupplier([c],v||null,false);if(n)toast(v?"Supplier set: "+knownName(v)+(n>1?" ("+n+" markets)":""):"Supplier cleared")});
+    inp.addEventListener("change",async function(){var ids=inp.dataset.catSup.split(","),rows=S.catalog.filter(function(x){return ids.indexOf(x.id)>=0}),c=rows[0];if(!c)return;var v=inp.value.trim();
+      if((v||null)===(c.supplier||null))return;var n=await setCatSupplier(rows,v||null,false);if(n)toast(v?"Supplier set: "+knownName(v)+(n>1?" ("+n+" markets)":""):"Supplier cleared")});
   });
 }
 function catForm(c){

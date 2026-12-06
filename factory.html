@@ -152,7 +152,7 @@ tr.click{cursor:pointer}
     <ul id="navList"></ul>
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
-      <span class="small" style="opacity:.7">View only · Version 6 Dec</span>
+      <span class="small" style="opacity:.7">View only · Version 6 Dec, 18:15</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -318,14 +318,25 @@ function viewCatalog(){
     '<label class="field">Family<select id="cf"><option value="">All families</option>'+fams.map(function(f){return '<option'+(ui.catFamily===f?" selected":"")+'>'+esc(f)+'</option>'}).join("")+'</select></label>'+
     (nDisc?'<label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="cd"'+(ui.showDisc?" checked":"")+'> Show discontinued ('+nDisc+')</label>':'')+'</div>';
   var list=catList();if(!list.length)return h+'<div class="panel empty">No products match.</div>';
-  var g={},order=[];list.forEach(function(c){var k=(c.market||"")+"||"+(c.family||"Other products");if(!g[k]){g[k]=[];order.push(k)}g[k].push(c)});order.sort();
+  var MK=["US","CA","EU"],mi=function(m){var i=MK.indexOf(m);return i<0?9:i};
+  var pk=function(c){var a=String(c.asin||"").trim().toUpperCase();return /^B0[A-Z0-9]{8}$/.test(a)?"A:"+a:"S:"+normSku(c.sku)};
+  var pm={},prods=[];list.forEach(function(c){var k=pk(c);if(!pm[k]){pm[k]={rows:[]};prods.push(pm[k])}pm[k].rows.push(c)});
+  prods.forEach(function(p){p.rows.sort(function(a,b){return mi(a.market)-mi(b.market)});p.main=p.rows[0];p.fam=p.main.family||"Other products"});
+  var g={},order=[];prods.forEach(function(p){if(!g[p.fam]){g[p.fam]=[];order.push(p.fam)}g[p.fam].push(p)});order.sort();
   var openAll=!!ui.catQ.trim();
+  var perMk=function(rows,f){var by={},ord=[];rows.forEach(function(c){var v=c[f]||(f==="fnsku"?c.barcode:"")||"";if(!(v in by)){by[v]=[];ord.push(v)}by[v].push(c.market)});
+      if(ord.length<=1)return esc(ord[0]||"");return ord.map(function(v){return '<span class="muted">'+esc(by[v].join(", "))+':</span> '+esc(v||"–")}).join("<br>")};
   h+='<div class="toolbar" style="margin:-6px 0 8px"><button class="iconbtn" type="button" data-act="cat-all">Expand all</button><button class="iconbtn" type="button" data-act="cat-none">Collapse all</button></div>';
-  return h+'<div class="tablewrap"><table><thead><tr><th>SKU</th><th>Product</th><th>ASIN</th><th>FNSKU / barcode</th><th>Spec sheet</th><th>On orders</th></tr></thead><tbody>'+
-    order.map(function(k){var p=k.split("||"),rows=g[k],open=openAll||ui.catOpen[k];
-      return '<tr class="grp" data-cat-toggle="'+esc(k)+'"><td colspan="6"><span class="caret">'+(open?"▾":"▸")+'</span> <strong>'+esc(p[1])+'</strong> <span class="small muted">'+esc(p[0])+', '+plural(rows.length,"product")+'</span></td></tr>'+
-        (!open?"":rows.slice().sort(function(a,b){return String(a.sku).localeCompare(String(b.sku))}).map(function(c){var sp=currentSpec(itemBySku(c.sku)),os=ordersWith(c.sku);
-          return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:30px">'+esc(c.sku)+(isDisc(c)?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(c.product||"")+(c.series?'<div class="small muted">'+esc(c.series)+'</div>':'')+'</td><td class="mono small">'+esc(c.asin||"")+'</td><td class="mono small">'+esc(c.fnsku||c.barcode||"")+'</td>'+
+  return h+'<div class="tablewrap"><table><thead><tr><th>SKU</th><th>Product</th><th>Markets</th><th>ASIN</th><th>FNSKU / barcode</th><th>Spec sheet</th><th>On orders</th></tr></thead><tbody>'+
+    order.map(function(fam){var ps=g[fam].sort(function(a,b){return String(a.main.sku).localeCompare(String(b.main.sku))}),open=openAll||ui.catOpen[fam];
+      var mks=uniq([].concat.apply([],ps.map(function(p){return p.rows.map(function(r){return r.market})}))).sort(function(a,b){return mi(a)-mi(b)});
+      return '<tr class="grp" data-cat-toggle="'+esc(fam)+'"><td colspan="7"><span class="caret">'+(open?"▾":"▸")+'</span> <strong>'+esc(fam)+'</strong> <span class="small muted">'+plural(ps.length,"product")+' · '+esc(mks.join(", "))+'</span></td></tr>'+
+        (!open?"":ps.map(function(p){var rows=p.rows,c=p.main,skus=uniq(rows.map(function(r){return r.sku}));
+          var sp=null;rows.some(function(r){sp=currentSpec(itemBySku(r.sku));return sp});
+          var os=uniq([].concat.apply([],rows.map(function(r){return ordersWith(r.sku)})).map(function(o){return o.id})).map(function(id){return S.orders.find(function(o){return o.id===id})});
+          var disc=rows.every(isDisc);
+          return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:30px">'+(skus.length===1?esc(skus[0]):skus.map(function(s){return esc(s)+' <span class="muted" style="font-family:var(--font)">'+esc(rows.filter(function(r){return r.sku===s}).map(function(r){return r.market}).join(", "))+'</span>'}).join("<br>"))+(disc?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(c.product||"")+(c.series?'<div class="small muted">'+esc(c.series)+'</div>':'')+'</td>'+
+            '<td class="small">'+rows.map(function(r){return '<span class="tag'+(isDisc(r)?" off":"")+'" style="margin:1px">'+esc(r.market)+'</span>'}).join("")+'</td><td class="mono small">'+perMk(rows,"asin")+'</td><td class="mono small">'+perMk(rows,"fnsku")+'</td>'+
             '<td>'+(sp?'<button class="tag info" type="button" style="border:0;cursor:pointer" data-spec-view="'+esc(sp.file_id)+'">v'+esc(sp.version)+'</button>':'<span class="muted small">–</span>')+'</td>'+
             '<td class="small">'+(os.length?os.slice(0,3).map(function(o){return '<a href="#order-'+o.id+'">'+esc(o.po_number||o.title||"order")+'</a>'}).join(", ")+(os.length>3?" +"+(os.length-3):""):'<span class="muted">–</span>')+'</td></tr>'}).join(""))}).join("")+'</tbody></table></div>';
 }
@@ -398,7 +409,7 @@ document.addEventListener("click",function(ev){
   if((t=ev.target.closest("tr[data-lib-toggle]"))){ui.libOpen[t.dataset.libToggle]=!ui.libOpen[t.dataset.libToggle];render();return}
   if((t=ev.target.closest("[data-act]"))){var a=t.dataset.act;
     if(a==="lock"){lockOut("");return}
-    if(a==="cat-all"){catList().forEach(function(c){ui.catOpen[(c.market||"")+"||"+(c.family||"Other products")]=true});render();return}
+    if(a==="cat-all"){catList().forEach(function(c){ui.catOpen[c.family||"Other products"]=true});render();return}
     if(a==="cat-none"){ui.catOpen={};render();return}
     if(a==="lib-all"){libItems().forEach(function(i){ui.libOpen[famOf(i)]=true});render();return}
     if(a==="lib-none"){ui.libOpen={};render();return}}
