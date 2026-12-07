@@ -152,7 +152,7 @@ tr.click{cursor:pointer}
     <ul id="navList"></ul>
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
-      <span class="small" style="opacity:.7">View only · Version 6 Dec, 18:30</span>
+      <span class="small" style="opacity:.7">View only · Version 7 Dec, 18:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -169,9 +169,13 @@ var ROW_FIELDS=[["product","Product"],["fnsku","FNSKU"],["barcode","Barcode"],["
   ["packedWeight","Packed weight (kg)"],["units","Units per master carton"],["masterDims","Master carton dimensions"],["masterWeight","Master carton weight (kg)"],["comments","Comments"]];
 var SHEET_FIELDS=[["manual","User manual"],["warranty","Warranty"],["packingType","Packing type"],["packing1","Packing material"],["packing2","Packing material ii"],["packing3","Packing material iii"],
   ["origin","Country of origin"],["leadTime","Lead time (days)"],["moq","MOQ"],["hs","HS code"],["info","Additional info"]];
-var S={loaded:false,factory:{},orders:[],lines:[],items:[],specs:[],catalog:[]};
-var ui={view:"orders",orderId:null,orderShow:"open",orderQ:"",catQ:"",catBrand:"",catMarket:"",catFamily:"",catOpen:{},libQ:"",libFamily:"",libOpen:{},showDisc:false};
-var sb=null,PIN="",KEY="elight-portal-pin";
+var S={loaded:false,factory:{},orders:[],lines:[],items:[],specs:[],catalog:[],master:{manuals:[],bags:[]}};
+var ui={view:"orders",orderId:null,orderShow:"open",orderQ:"",catQ:"",catBrand:"",catMarket:"",catFamily:"",catOpen:{},libQ:"",libFamily:"",libOpen:{},showDisc:false,mdTab:"manuals",mdQ:"",mdType:"",mdFam:"",mdOpen:{}};
+/* each factory has its own link: /factory/<link-name> (or factory.html?f=<link-name>) */
+var SLUG=(function(){var q=(location.search.match(/[?&]f=([^&#]+)/)||[])[1],m=location.pathname.match(/\/factory\/([^\/]+)\/?$/);
+  return decodeURIComponent(q||(m&&m[1])||"").toLowerCase().replace(/[^a-z0-9\-]/g,"")})();
+if(SLUG&&/[?&]f=/.test(location.search)){try{history.replaceState(null,"",location.pathname.replace(/[^\/]*$/,"")+"factory/"+SLUG+location.hash)}catch(e){}}
+var sb=null,PIN="",KEY="elight-portal-pin"+(SLUG?":"+SLUG:""),LINKNAME="";
 try{PIN=localStorage.getItem(KEY)||""}catch(e){}
 
 /* helpers */
@@ -208,8 +212,8 @@ function openDialog(title,body){
 function rpcErr(r){if(r.error){toast("Couldn't reach the server. Check your connection.",5000);throw r.error}
   if(r.data&&r.data.error){if(r.data.error==="pin"||r.data.error==="locked")lockOut(r.data.error);var e=new Error(r.data.error);e.code=r.data.error;throw e}return r.data}
 async function reload(){
-  var d=await sb.rpc("sc_fac_load",{p:PIN}).then(rpcErr);
-  S.factory=d.factory||{};S.orders=d.orders||[];S.lines=d.lines||[];S.items=d.items||[];S.specs=d.specs||[];S.catalog=d.catalog||[];S.loaded=true;S.at=Date.now();render();
+  var d=await sb.rpc("sc_fac_load",SLUG?{p:PIN,f:SLUG}:{p:PIN}).then(rpcErr);
+  S.factory=d.factory||{};S.master=d.master||{manuals:[],bags:[]};S.orders=d.orders||[];S.lines=d.lines||[];S.items=d.items||[];S.specs=d.specs||[];S.catalog=d.catalog||[];S.loaded=true;S.at=Date.now();render();
 }
 async function downloadSpec(specId){
   var sp=S.specs.find(function(s){return s.id===specId});if(!sp)return;
@@ -224,13 +228,14 @@ async function downloadSpec(specId){
 /* navigation */
 var NAV=[{id:"orders",label:"Orders",icon:'<path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16"/>'},
   {id:"catalog",label:"Catalog",icon:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>'},
-  {id:"items",label:"Item library",icon:'<path d="M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5zM13 14h6v6h-6z"/>'}];
+  {id:"items",label:"Item library",icon:'<path d="M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5zM13 14h6v6h-6z"/>'},
+  {id:"master",label:"Master data",icon:'<path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'}];
 function renderNav(){var cur=ui.view==="order"?"orders":ui.view;
   $("#navList").innerHTML=PIN&&S.loaded?NAV.map(function(n){return '<li><a href="#'+n.id+'"'+(cur===n.id?' aria-current="page"':'')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+n.icon+'</svg>'+n.label+'</a></li>'}).join(""):"";
-  $("#facName").textContent=S.loaded&&S.factory.name?S.factory.name:"Supplier portal";
+  $("#facName").textContent=S.loaded&&S.factory.name?S.factory.name:LINKNAME||"Supplier portal";
   $("#lockBtn").style.display=PIN&&S.loaded?"":"none";}
 function route(){var h=location.hash.replace("#","");
-  if(/^order-[0-9a-f\-]{36}$/.test(h)){ui.view="order";ui.orderId=h.slice(6)}else{ui.view=h==="items"?"items":h==="catalog"?"catalog":"orders";ui.orderId=null}
+  if(/^order-[0-9a-f\-]{36}$/.test(h)){ui.view="order";ui.orderId=h.slice(6)}else{ui.view=h==="items"?"items":h==="catalog"?"catalog":h==="master"?"master":"orders";ui.orderId=null}
   render();window.scrollTo(0,0)}
 window.addEventListener("hashchange",route);
 function render(){
@@ -240,13 +245,14 @@ function render(){
   if(ui.view==="order"){var o=S.orders.find(function(x){return x.id===ui.orderId});v.innerHTML=o?viewOrder(o):'<p>Order not found. <a href="#orders">Back to orders</a></p>';return}
   if(ui.view==="catalog"){v.innerHTML=viewCatalog();bindCatalog();return}
   if(ui.view==="items"){v.innerHTML=viewItems();bindItems();return}
+  if(ui.view==="master"){v.innerHTML=viewMaster();bindMaster();return}
   v.innerHTML=viewOrders();bindOrders();
 }
 
 /* PIN */
 var lockMsg="";
 function lockOut(kind){PIN="";try{localStorage.removeItem(KEY)}catch(e){}S.loaded=false;lockMsg=kind==="locked"?"Too many wrong PINs. Wait 10 minutes and try again.":kind==="pin"?"Wrong PIN.":"";render()}
-function viewLock(){return '<div class="lock"><h1>Elight supplier portal</h1><p class="lede">Enter the PIN you received from Elight.</p><form id="pinForm" class="panel"><label class="field">PIN<input type="password" name="pin" required autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="Type the PIN"></label><button class="btn" type="submit" style="margin-top:12px;width:100%">Open</button><p class="small" style="color:var(--danger);margin:10px 0 0">'+esc(lockMsg)+'</p></form></div>'}
+function viewLock(){return '<div class="lock"><h1>'+(LINKNAME?esc(LINKNAME)+'</h1><p class="small muted" style="margin:-6px 0 6px">Elight supplier portal</p>':'Elight supplier portal</h1>')+'<p class="lede">Enter the PIN you received from Elight.</p><form id="pinForm" class="panel"><label class="field">PIN<input type="password" name="pin" required autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="Type the PIN"></label><button class="btn" type="submit" style="margin-top:12px;width:100%">Open</button><p class="small" style="color:var(--danger);margin:10px 0 0">'+esc(lockMsg)+'</p></form></div>'}
 function bindLock(){var f=$("#pinForm"),inp=f.querySelector("[name=pin]");inp.focus();
   f.addEventListener("submit",function(ev){ev.preventDefault();PIN=inp.value.trim();lockMsg="";var b=f.querySelector("button");b.disabled=true;
     reload().then(function(){try{localStorage.setItem(KEY,PIN)}catch(e){}}).catch(function(){b.disabled=false})})}
@@ -377,6 +383,62 @@ function bindItems(){
   var f=$("#lf");if(f)f.addEventListener("change",function(){ui.libFamily=f.value;render()});
   var d=$("#ld");if(d)d.addEventListener("change",function(){ui.showDisc=d.checked;render()});
 }
+/* master data: manuals, parts bags, materials from the spec sheets (read only) */
+function codeKey(s){return String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}
+function bagCode(s){var m=String(s||"").match(/([A-Z]{2,4})\s*-\s*PB\s*-?\s*(\d{2,4})/i);return m?(m[1]+"-PB-"+m[2]).toUpperCase():null}
+function specBag(sp){var b=bagCode(rowData(sp).comments);if(b)return b;
+  var pb=(sheetData(sp).parts||[]).find(function(p){return p&&/parts?\s*bag/i.test(p.part||"")});return pb?bagCode([pb.comment,pb.material,pb.finish].join(" ")):null}
+function mdCatFam(i){var k=normSku(i.sku),c=S.catalog.find(function(x){return normSku(x.sku)===k&&x.family});return c?c.family:"Not in catalog"}
+function mdLookup(){var man={},bags={};(S.master.manuals||[]).forEach(function(x){man[codeKey(x.sku)]=x});
+  (S.master.bags||[]).forEach(function(x){var b=bagCode(x.bag)||String(x.bag||"").toUpperCase();(bags[b]=bags[b]||[]).push(x)});return {man:man,bags:bags}}
+function viewMaster(){
+  var tab=ui.mdTab,L=mdLookup();
+  var h='<div class="head"><div><h1>Master data</h1><p class="lede">The user manual, warranty brochure, parts bag and materials for each item, as written on its current spec sheet.</p></div></div>';
+  var items=S.items.filter(function(i){return ui.showDisc||!isDisc(i)});
+  if(!items.length)return h+'<div class="panel empty">No items yet.</div>';
+  var types=uniq(items.map(famOf)).sort(),fams=uniq(items.filter(function(i){return !ui.mdType||famOf(i)===ui.mdType}).map(mdCatFam)).sort();
+  var q=ui.mdQ.trim().toLowerCase();
+  var rows=items.filter(function(i){return (!ui.mdType||famOf(i)===ui.mdType)&&(!ui.mdFam||mdCatFam(i)===ui.mdFam)}).map(function(i){return {i:i,sp:currentSpec(i)}});
+  if(q)rows=rows.filter(function(r){var sh=sheetData(r.sp);return [r.i.sku,r.i.description,famOf(r.i),sh.manual,sh.warranty,specBag(r.sp),(sh.parts||[]).map(function(p){return p?[p.part,p.material,p.finish,p.comment].join(" "):""}).join(" "),rowData(r.sp).comments].join(" ").toLowerCase().indexOf(q)>=0});
+  var nDisc=S.items.filter(isDisc).length;
+  h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="mdQ" value="'+esc(ui.mdQ)+'" placeholder="SKU, manual, parts bag, material"></label>'+
+    '<label class="field">Product type<select id="mdB"><option value="">All product types</option>'+types.map(function(b){return '<option'+(ui.mdType===b?" selected":"")+'>'+esc(b)+'</option>'}).join("")+'</select></label>'+
+    '<label class="field">Family<select id="mdF"><option value="">All families</option>'+fams.map(function(f){return '<option'+(ui.mdFam===f?" selected":"")+'>'+esc(f)+'</option>'}).join("")+'</select></label>'+
+    (nDisc?'<label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="mdD"'+(ui.showDisc?" checked":"")+'> Show discontinued ('+nDisc+')</label>':'')+'</div>';
+  var TABS=[["manuals","Manuals"],["bags","Parts bags"],["materials","Materials"]];
+  h+='<div class="toolbar" role="tablist" style="gap:0;margin:0 0 10px;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;box-shadow:0 6px 8px -8px rgba(0,0,0,.25)">'+TABS.map(function(x,k){var on=x[0]===tab;
+    return '<button type="button" role="tab" aria-selected="'+on+'" class="btn'+(on?'':' ghost')+'" style="border-radius:'+(k===0?'8px 0 0 8px':k===2?'0 8px 8px 0':'0')+'" data-md-tab="'+x[0]+'">'+x[1]+'</button>'}).join("")+'</div>';
+  if(!rows.length)return h+'<div class="panel empty">Nothing matches.</div>';
+  var cols=tab==="manuals"?["SKU","Product","User manual","Warranty brochure"]:tab==="bags"?["SKU","Product","Parts bag"]:["Part","Material","Finish & properties","Comments"],nc=cols.length;
+  var fg={},fo=[];rows.forEach(function(r){var f=famOf(r.i);if(!fg[f]){fg[f]=[];fo.push(f)}fg[f].push(r)});fo.sort();
+  var openAll=!!(q||ui.mdType||ui.mdFam);
+  h+='<div class="toolbar" style="margin:-4px 0 8px"><button class="iconbtn" type="button" data-act="md-all">Expand all</button><button class="iconbtn" type="button" data-act="md-none">Collapse all</button></div>';
+  var codeCell=function(code,d){return code?'<span class="mono">'+esc(code)+'</span>'+(d?'<div class="small muted">'+esc(d)+'</div>':''):'<span class="muted">–</span>'};
+  return h+'<div class="tablewrap"><table><thead><tr>'+cols.map(function(c){return '<th>'+c+'</th>'}).join("")+'</tr></thead><tbody>'+fo.map(function(f){var rs=fg[f],open=openAll||ui.mdOpen[f];
+    var head='<tr class="grp" data-md-toggle="'+esc(f)+'"><td colspan="'+nc+'"><span class="caret">'+(open?"▾":"▸")+'</span> <strong>'+esc(f)+'</strong> <span class="small muted">'+plural(rs.length,"item")+'</span></td></tr>';
+    if(!open)return head;
+    var sg={},so=[];rs.forEach(function(r){var k=r.sp?r.sp.file_id:"none";if(!sg[k]){sg[k]=[];so.push(k)}sg[k].push(r)});so.sort(function(a,b){return (a==="none")-(b==="none")});
+    return head+so.map(function(k){var g=sg[k],sp=g[0].sp,sh=sheetData(sp);
+      var sheetRow='<tr class="sub" style="background:var(--rule-soft)"><td colspan="'+nc+'" style="padding-left:30px">'+(sp?'<strong>'+esc(sp.file_name||"Spec sheet")+'</strong> <span class="tag info">v'+esc(sp.version)+'</span>'+(sh.updatedOn?' <span class="small muted">updated '+esc(sh.updatedOn)+'</span>':'')+
+        ' <button class="iconbtn" type="button" data-spec-view="'+esc(sp.file_id)+'">View</button><button class="iconbtn" type="button" data-spec-dl="'+sp.id+'">Download</button>':'<span class="muted">No spec sheet shared yet</span>')+'</td></tr>';
+      var skus=g.slice().sort(function(a,b){return String(a.i.sku).localeCompare(String(b.i.sku))});
+      if(tab==="materials"){var parts=(sh.parts||[]).filter(Boolean);
+        return sheetRow+(parts.length?parts.map(function(p){return '<tr class="sub"><td style="padding-left:52px"><strong>'+esc(p.part||"")+'</strong></td><td>'+esc(p.material||"")+'</td><td class="small">'+esc(p.finish||"")+'</td><td class="small">'+esc(p.comment||"")+'</td></tr>'}).join(""):(sp?'<tr class="sub"><td colspan="4" style="padding-left:52px" class="muted small">No parts list on this spec sheet</td></tr>':''))+
+          '<tr class="sub"><td colspan="4" style="padding-left:52px" class="small"><span class="muted">SKUs:</span> <span class="mono">'+esc(skus.map(function(r){return r.i.sku}).join(", "))+'</span></td></tr>'}
+      return sheetRow+skus.map(function(r){var s2=sheetData(r.sp),cells;
+        if(tab==="manuals"){var mm=L.man[codeKey(s2.manual)],ww=L.man[codeKey(s2.warranty)];
+          cells='<td>'+codeCell(s2.manual,mm&&mm.desc)+'</td><td>'+codeCell(s2.warranty,ww&&ww.desc)+'</td>'}
+        else{var b=specBag(r.sp),bt=b?L.bags[b]:null;
+          cells='<td>'+(b?codeCell(b,bt?uniq(bt.map(function(x){return x.includes})).join("; ")+(bt[0].weight?" · "+bt[0].weight:""):""):'<span class="muted">No parts bag</span>')+'</td>'}
+        return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:52px">'+esc(r.i.sku)+(isDisc(r.i)?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(r.i.description||rowData(r.sp).product||"")+'</td>'+cells+'</tr>'}).join("")}).join("")}).join("")+'</tbody></table></div>';
+}
+function bindMaster(){
+  var q=$("#mdQ");if(q)q.addEventListener("input",function(){ui.mdQ=q.value;clearTimeout(q._t);q._t=setTimeout(function(){render();var n=$("#mdQ");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)});
+  var b=$("#mdB");if(b)b.addEventListener("change",function(){ui.mdType=b.value;ui.mdFam="";render()});
+  var f=$("#mdF");if(f)f.addEventListener("change",function(){ui.mdFam=f.value;render()});
+  var d=$("#mdD");if(d)d.addEventListener("change",function(){ui.showDisc=d.checked;render()});
+}
+
 /* spec sheet details */
 function showSheet(fileId){
   var specs=S.specs.filter(function(s){return s.file_id===fileId});if(!specs.length)return;
@@ -406,13 +468,17 @@ document.addEventListener("click",function(ev){
   if((t=ev.target.closest("[data-xls]"))){var o=S.orders.find(function(x){return x.id===t.dataset.xls});if(o)exportOrder(o);return}
   if((t=ev.target.closest("tr[data-open]"))){location.hash="order-"+t.dataset.open;return}
   if((t=ev.target.closest("tr[data-cat-toggle]"))){ui.catOpen[t.dataset.catToggle]=!ui.catOpen[t.dataset.catToggle];render();return}
+  if((t=ev.target.closest("[data-md-tab]"))){ui.mdTab=t.dataset.mdTab;render();return}
+  if((t=ev.target.closest("tr[data-md-toggle]"))){ui.mdOpen[t.dataset.mdToggle]=!ui.mdOpen[t.dataset.mdToggle];render();return}
   if((t=ev.target.closest("tr[data-lib-toggle]"))){ui.libOpen[t.dataset.libToggle]=!ui.libOpen[t.dataset.libToggle];render();return}
   if((t=ev.target.closest("[data-act]"))){var a=t.dataset.act;
     if(a==="lock"){lockOut("");return}
     if(a==="cat-all"){catList().forEach(function(c){ui.catOpen[c.family||"Other products"]=true});render();return}
     if(a==="cat-none"){ui.catOpen={};render();return}
     if(a==="lib-all"){libItems().forEach(function(i){ui.libOpen[famOf(i)]=true});render();return}
-    if(a==="lib-none"){ui.libOpen={};render();return}}
+    if(a==="lib-none"){ui.libOpen={};render();return}
+    if(a==="md-all"){S.items.forEach(function(i){ui.mdOpen[famOf(i)]=true});render();return}
+    if(a==="md-none"){ui.mdOpen={};render();return}}
 });
 document.addEventListener("keydown",function(ev){if(ev.key==="Enter"){var t=ev.target.closest&&ev.target.closest("tr[data-open]");if(t)location.hash="order-"+t.dataset.open}});
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&PIN&&S.loaded&&Date.now()-(S.at||0)>300000&&!$("#dlg").open)reload().catch(function(){})});
@@ -421,6 +487,7 @@ document.addEventListener("visibilitychange",function(){if(!document.hidden&&PIN
 route();
 if(!window.supabase){$("#view").innerHTML='<p>Couldn\'t load the page. Check your connection and refresh.</p>';return}
 sb=window.supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+if(SLUG)sb.rpc("sc_fac_name",{f:SLUG}).then(function(r){if(r.data&&r.data.name){LINKNAME=r.data.name;document.title=LINKNAME+" · Elight supplier portal";if(!S.loaded)render()}}).catch(function(){});
 if(PIN)reload().catch(function(){});
 })();
 

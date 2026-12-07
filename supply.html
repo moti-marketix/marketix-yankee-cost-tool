@@ -153,7 +153,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="factory-access">Factory access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 7 Dec, 17:45</span>
+      <span class="small" style="opacity:.7">Version 7 Dec, 18:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -1949,7 +1949,9 @@ function editSettings(){
 }
 
 /* ---------- factory access (supplier portal) ---------- */
-function portalUrl(){return location.origin+location.pathname.replace(/[^\/]*$/,"")+"factory.html"}
+function portalUrl(slug){var base=location.origin+location.pathname.replace(/[^\/]*$/,"");return slug?base+"factory/"+slug:base+"factory.html"}
+function slugify(t){return String(t||"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")}
+function copyText(v){try{navigator.clipboard.writeText(v)}catch(e){var i=document.createElement("textarea");i.value=v;document.body.appendChild(i);i.select();document.execCommand("copy");i.remove()}toast("Link copied")}
 function randomPin(){var c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",s="";var a=new Uint32Array(8);(window.crypto||{}).getRandomValues?crypto.getRandomValues(a):a.forEach(function(v,i){a[i]=Math.random()*1e9});for(var i=0;i<8;i++)s+=c[a[i]%c.length];return s}
 function b64FromBuf(buf){var u=new Uint8Array(buf),s="",CH=0x8000;for(var i=0;i<u.length;i+=CH)s+=String.fromCharCode.apply(null,u.subarray(i,i+CH));return btoa(s)}
 var facSyncing=false;
@@ -1971,14 +1973,14 @@ async function factoryAccess(){
   var r=await sb.rpc("sc_fac_list",{p:PIN});
   if(r.error){await openDialog("Factory access",'<p style="margin:0">The supplier portal isn\'t set up yet. Run <strong>factory-portal.sql</strong> in the Supabase SQL editor, then try again.</p>',null);return}
   var list=Array.isArray(r.data)?r.data:[];
-  var body='<p class="small muted" style="margin:0">Factories open the read-only supplier portal with their own PIN. Each sees only its own orders (once past Draft), the items it makes, their spec sheets and catalog entries. No prices, totals, payments, notes or PI checks.</p>'+
-    '<div class="toolbar" style="margin:0"><input readonly value="'+esc(portalUrl())+'" style="flex:1;min-width:220px" id="facUrl"><button class="btn small ghost" type="button" id="facCopy">Copy link</button></div>'+
-    (list.length?'<div class="tablewrap"><table><thead><tr><th>Factory</th><th>Matches supplier</th><th>Can see</th><th>Last opened</th><th></th></tr></thead><tbody>'+list.map(function(f){
-      return '<tr><td><strong>'+esc(f.name)+'</strong>'+(f.active?'':' <span class="tag off">Off</span>')+'</td><td class="small">'+esc(f.match_keys)+'</td><td class="small">'+plural(+f.orders||0,"order")+', '+plural(+f.specs||0,"spec sheet")+'</td><td class="small">'+(f.last_seen?dateLabel(f.last_seen):'<span class="muted">Never</span>')+'</td>'+
+  var body='<p class="small muted" style="margin:0">Factories open the read-only supplier portal with their own PIN. Each sees only its own orders (once past Draft), the items it makes, their spec sheets, master data (manuals, parts bags, materials) and catalog entries. No prices, totals, payments, notes or PI checks.</p>'+
+    '<p class="small muted" style="margin:0">Each factory has its own link, and its PIN works only on that link.</p>'+
+    (list.length?'<div class="tablewrap"><table><thead><tr><th>Factory</th><th>Link</th><th>Matches supplier</th><th>Can see</th><th>Last opened</th><th></th></tr></thead><tbody>'+list.map(function(f){
+      return '<tr><td><strong>'+esc(f.name)+'</strong>'+(f.active?'':' <span class="tag off">Off</span>')+'</td><td class="small">'+(f.slug?'<a class="mono" href="'+esc(portalUrl(f.slug))+'" target="_blank" rel="noopener">factory/'+esc(f.slug)+'</a> <button class="iconbtn" type="button" data-fac-copy="'+esc(portalUrl(f.slug))+'">Copy</button>':'<span class="muted">Run the updated factory-portal.sql</span>')+'</td><td class="small">'+esc(f.match_keys)+'</td><td class="small">'+plural(+f.orders||0,"order")+', '+plural(+f.specs||0,"spec sheet")+'</td><td class="small">'+(f.last_seen?dateLabel(f.last_seen):'<span class="muted">Never</span>')+'</td>'+
         '<td class="actions"><button class="iconbtn" type="button" data-fac-edit="'+f.id+'">Edit</button><button class="iconbtn del" type="button" data-fac-del="'+f.id+'">Delete</button></td></tr>'}).join("")+'</tbody></table></div>':'<p class="small" style="margin:0">No factories yet.</p>')+
     '<p style="margin:0"><button class="btn small" type="button" id="facAdd">Add factory</button> <button class="btn small ghost" type="button" id="facSync">Share spec sheet files now</button></p>';
   openDialog("Factory access",body,null,false,function(form){
-    form.querySelector("#facCopy").addEventListener("click",function(){var i=form.querySelector("#facUrl");i.select();try{navigator.clipboard.writeText(i.value)}catch(e){document.execCommand("copy")}toast("Link copied")});
+    form.querySelectorAll("[data-fac-copy]").forEach(function(b){b.addEventListener("click",function(){copyText(b.dataset.facCopy)})});
     form.querySelector("#facAdd").addEventListener("click",function(){$("#dlg").close();editFactory(null)});
     form.querySelector("#facSync").addEventListener("click",function(){syncFactoryFiles(true)});
     form.querySelectorAll("[data-fac-edit]").forEach(function(b){b.addEventListener("click",function(){$("#dlg").close();editFactory(list.find(function(f){return f.id===b.dataset.facEdit}))})});
@@ -1991,16 +1993,19 @@ async function editFactory(f){
   var isNew=!f;f=f||{name:"",match_keys:"",active:true};var pin=isNew?randomPin():"";
   var fd=await openDialog(isNew?"Add factory":"Edit "+f.name,
     inputF("Factory name (shown in the portal)","name",f.name,"text","required")+
+    inputF("Link name","slug",f.slug||"","text",'pattern="[A-Za-z0-9 \\-]+" placeholder="Made from the name, e.g. blue-ocean" autocomplete="off" spellcheck="false"')+
+    '<p class="small muted" style="margin:0" id="facSlugHint">The factory\'s link: <span class="mono">'+esc(portalUrl(f.slug||slugify(f.name)||"…"))+'</span></p>'+
     inputF("Supplier on your orders and spec sheets","match_keys",f.match_keys,"text",'required list="facSup" placeholder="e.g. Blue Ocean"')+'<datalist id="facSup">'+supOptions()+'</datalist>'+
     '<p class="small muted" style="margin:0">Orders, items and spec sheets whose supplier contains this name are shared, e.g. "Blue Ocean" also matches "Blue Ocean Plastic Co., Ltd (via JTW…)". Add more names with commas.</p>'+
     inputF(isNew?"PIN for this factory":"New PIN (leave empty to keep the current one)","pin",pin,"text",(isNew?"required ":"")+'minlength="6" autocomplete="off" spellcheck="false"')+
-    '<label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active"'+(f.active?" checked":"")+'> Access on</label>',isNew?"Add factory":"Save");
+    '<label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active"'+(f.active?" checked":"")+'> Access on</label>',isNew?"Add factory":"Save",false,function(form){var h=form.querySelector("#facSlugHint span"),n=form.querySelector("[name=name]"),sl=form.querySelector("[name=slug]");
+      var u=function(){h.textContent=portalUrl(slugify(sl.value||n.value)||"…")};n.addEventListener("input",u);sl.addEventListener("input",u)});
   if(!fd){factoryAccess();return}
   var np=fv(fd,"pin");
-  var r=await sb.rpc("sc_fac_save",{p:PIN,fac:{id:f.id||null,name:fv(fd,"name"),match_keys:fv(fd,"match_keys"),active:!!fd.get("active")},newpin:np||null});
+  var r=await sb.rpc("sc_fac_save",{p:PIN,fac:{id:f.id||null,name:fv(fd,"name"),slug:slugify(fv(fd,"slug")||fv(fd,"name")),match_keys:fv(fd,"match_keys"),active:!!fd.get("active")},newpin:np||null});
   if(r.error||(r.data&&r.data.error)){toast((r.data&&r.data.error)||"Couldn't save",5000);editFactory(isNew?null:f);return}
   if(np)await openDialog("Share with "+fv(fd,"name"),'<p style="margin:0">Send the factory this link and PIN. Anyone with both can view '+esc(fv(fd,"name"))+'\'s orders and spec sheets, without prices.</p>'+
-    '<div class="tablewrap"><table><tbody><tr><td class="small muted">Link</td><td class="mono small">'+esc(portalUrl())+'</td></tr><tr><td class="small muted">PIN</td><td class="mono"><strong>'+esc(np)+'</strong></td></tr></tbody></table></div>'+
+    '<div class="tablewrap"><table><tbody><tr><td class="small muted">Link</td><td class="mono small">'+esc(portalUrl((r.data&&r.data.slug)||slugify(fv(fd,"slug")||fv(fd,"name"))))+'</td></tr><tr><td class="small muted">PIN</td><td class="mono"><strong>'+esc(np)+'</strong></td></tr></tbody></table></div>'+
     '<p class="small muted" style="margin:0">The PIN isn\'t stored in readable form. Note it now; you can set a new one any time.</p>',null);
   syncFactoryFiles(false);factoryAccess();
 }
