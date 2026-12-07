@@ -153,7 +153,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="factory-access">Factory access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 7 Dec, 15:30</span>
+      <span class="small" style="opacity:.7">Version 7 Dec, 17:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -351,7 +351,8 @@ function missingSpecs(o){var seen={},n=0;orderLines(o.id).forEach(function(l){va
 var NAV=[
   {id:"orders",label:"Orders",icon:'<path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16"/>'},
   {id:"catalog",label:"Catalog",icon:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>'},
-  {id:"items",label:"Item library",icon:'<path d="M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5zM13 14h6v6h-6z"/>'}
+  {id:"items",label:"Item library",icon:'<path d="M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5zM13 14h6v6h-6z"/>'},
+  {id:"master",label:"Master data",icon:'<path d="M4 6h16M4 12h16M4 18h16M9 4v16"/>'}
 ];
 function renderNav(){
   var cur=ui.view==="order"?"orders":ui.view;
@@ -360,7 +361,7 @@ function renderNav(){
 function route(){
   var h=location.hash.replace("#","");
   if(/^order-[0-9a-f\-]{36}$/.test(h)){ui.view="order";ui.orderId=h.slice(6)}
-  else{ui.view=h==="items"?"items":h==="catalog"?"catalog":"orders";ui.orderId=null}
+  else{ui.view=h==="items"?"items":h==="catalog"?"catalog":h==="master"?"master":"orders";ui.orderId=null}
   render();window.scrollTo(0,0);
 }
 function go(h){if(location.hash==="#"+h)route();else location.hash=h}
@@ -376,6 +377,7 @@ function render(){
   if(ui.view==="order"){var o=S.orders.find(function(x){return x.id===ui.orderId});if(!o){v.innerHTML='<p>Order not found. <a href="#orders">Back to orders</a></p>';return}v.innerHTML=banner+viewOrder(o);bindOrder(o);return}
   if(ui.view==="items"){v.innerHTML=banner+viewItems();bindItems();return}
   if(ui.view==="catalog"){v.innerHTML=banner+viewCatalog();bindCatalog();return}
+  if(ui.view==="master"){v.innerHTML=banner+viewMaster();bindMaster();return}
   v.innerHTML=viewOrders();bindOrders();
 }
 
@@ -910,6 +912,132 @@ function packForOrder(o){
   });
 }
 
+/* ---------- master data (Oded): manuals, parts bags and materials from the spec sheets ---------- */
+var MASTER_SEED={"manuals":[{"sku":"YPCMN001","desc":"Pool cover, Basic Pool cover & weight tubes user manual","comment":"Use updated manual -YPCMN001V3 (with no series logo  on cover)"},{"sku":"YPCMN002","desc":"Pool Air pillow user manual","comment":""},{"sku":"YPCMN003","desc":"Leaf net user manual","comment":""},{"sku":"YPCMN004","desc":"Solar cover user manual","comment":""},{"sku":"YPCMN005","desc":"Safety cover user manual","comment":""},{"sku":"YPCMN006","desc":"Liner guard pad user manual","comment":""},{"sku":"YPCMN007","desc":"Poolside basket user manual","comment":""},{"sku":"YPCMN008","desc":"Floating pool lights user manual","comment":""},{"sku":"YPCMN009","desc":"Submersible pool lights user manual","comment":""},{"sku":"YPCMN010","desc":"","comment":""},{"sku":"YPCMN011","desc":"Strip pool lights -16, 18ft, 21ft, 24ft user manual","comment":""},{"sku":"YPCMN012","desc":"Pool cover holder user manual","comment":""},{"sku":"YPCMN013","desc":"Warranty brochure","comment":""},{"sku":"YPCMN001V3","desc":"Pool cover, Basic Pool cover & weight tubes user manual","comment":""},{"sku":"YPCMN001EU","desc":"Pool cover, Basic Pool cover & weight tubes user manual","comment":"Translated"},{"sku":"YPCMN002EU","desc":"Pool Air pillow user manual","comment":"Translated"},{"sku":"YPCMN003EU","desc":"Leaf net user manual","comment":"Translated"},{"sku":"YPCMN004EU","desc":"Solar cover user manual","comment":"Translated"},{"sku":"YPCMN005EU","desc":"Safety cover user manual","comment":"Translated"},{"sku":"YPCMN006EU","desc":"Liner guard pad user manual","comment":"Translated"},{"sku":"YPCMN013EU","desc":"Warranty brochure","comment":"Translated"},{"sku":"YPCMN014","desc":"Diamond series pool cover user manual","comment":""},{"sku":"YPCMN014EU","desc":"Diamond series pool cover user manual","comment":"Translated"},{"sku":"YPCMN015","desc":"Pool fence","comment":""},{"sku":"YPCMN016","desc":"Pool fence-gate","comment":""},{"sku":"YPCMN017","desc":"Inflatable pool manual","comment":""},{"sku":"YPCMN018","desc":"","comment":""},{"sku":"YPCMN019","desc":"","comment":""},{"sku":"YPCMN020","desc":"","comment":""},{"sku":"YPCMN021","desc":"","comment":""},{"sku":"YPCMN022","desc":"","comment":""},{"sku":"YPCMN023","desc":"","comment":""},{"sku":"YPCMN024","desc":"","comment":""},{"sku":"YPCMN025","desc":"","comment":""}],"bags":[{"bag":"YPC-PB- 001","products":"YPC-RO-30, YPC-RLF-30, YPC-RO-30-BC","item":"30-ft. Pool cover, Basic pool cover & Leafnet - Round","includes":"Cable  31.54 ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 002","products":"YPC-RO-28, YPC-RLF-28, YPC-RO-28-BC","item":"28-ft. Pool cover, Basic pool cover & Leafnet - Round","includes":"Cable  29.62ft  & Winch","weight":"","comment":""},{"bag":"YPC-PB- 003","products":"YRC-RO-DAP-24, YPC-RLF-24, YPC-RO-24-BC","item":"24’-ft Pool cover, Basic pool cover & Leafnet - Round","includes":"Cable  25.79ft  & Winch","weight":"","comment":""},{"bag":"YPC-PB- 004","products":"YPC-RO-21, YPC-RLF-21, YPC-RO-21-BC","item":"21’-ft Pool cover, Basic pool cover & Leafnet - Round","includes":"Cable 22.92ft  & Winch","weight":"","comment":""},{"bag":"YPC-PB- 005","products":"YPC-RO- 18, YPC-RLF-18, YPC-RO-18-BC","item":"18’-ft Pool cover, Basic pool cover & Leafnet - Round","includes":"Cable 20.05ft  & Winch","weight":"","comment":""},{"bag":"YPC-PB- 006","products":"YPC-RO-15, YPC-RLF-15, YPC-RO-15-BC","item":"15-ft. Pool cover, Basic pool cover & Leafnet - Round","includes":"Cable 17.18 ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 007","products":"YPC-RO-12, YPC-RLF-12","item":"12-ft. Pool cover, Basic pool cover & Leafnet - Round","includes":"Cable 14.31 ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 008","products":"YPC-OV-2141, YPC-OLF-2141, YPC-OV-2141-BC","item":"21 x 41-ft Pool cover, Basic pool  cover & Leafnet- Oval","includes":"Cable 35.11 ft  & Winch","weight":"","comment":""},{"bag":"YPC-PB- 009","products":"YPC-OV- 1833, YPC-OLF-1834, YPC-OV-1833-BC","item":"18 x 33-ft. Pool cover, Basic pool cover & Leafnet - Oval","includes":"Cable 29.19ft  & Winch","weight":"","comment":""},{"bag":"YPC-PB- 010","products":"YPC-OV-1632, YPC-OLF-1632, YPC-OV-1632-BC","item":"16 x 32-ft Pool cover, Basic pool cover & Leafnet - Oval","includes":"Cable 27.89ft  & Winch","weight":"","comment":""},{"bag":"YPC-PB- 011","products":"YPC-OV-1625,  YPC-OV-1625-BC","item":"16 x 25-ft Pool cover & Leafnet - Oval","includes":"Cable 23.62ft  & Winch","weight":"","comment":""},{"bag":"YPC-PB- 012","products":"YPC-OV-1530, YPC-OLF-1530, YPC-OV-1530-BC","item":"15 x 30-ft Pool cover, Basic pool cover & Leafnet - Oval","includes":"Cable 26.32ft  & Winch","weight":"","comment":""},{"bag":"YPC-PB- 013","products":"YPC-OV- 1224, YPC-OLF-1224, YPC-OV-1224-BC","item":"12 x 24-ft. Pool cover, Basic pool cover & Leafnet- Oval","includes":"Cable 21.62 ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 014","products":"YPC-OV- 1218, YPC-OLF-1218, YPC-OV-1218-BC","item":"12 x 18-ft. Pool cover, Basic pool cover & Leafnet- Oval","includes":"Cable 17.97 ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 015","products":"YPC-PCH-001","item":"Pool cover holder","includes":"Connecting parts (details in image)","weight":"","comment":""},{"bag":"YPC-PB- 016","products":"YPC-SC-2040_N","item":"20X40 - Pool Safety cover","includes":"26 pcs (based on spec sheet)","weight":"","comment":""},{"bag":"YPC-PB- 016","products":"YPC-SC-1632-CTֹ_N","item":"16X32 - Pool Safety cover - Center end step","includes":"26 pcs (based on spec sheet)","weight":"","comment":""},{"bag":"YPC-PB- 017","products":"YPC-SC-1836_N","item":"18X36 - Pool Safety cover","includes":"28 pcs (based on spec sheet)","weight":"","comment":""},{"bag":"YPC-PB- 017","products":"YPC-SC-2040-CT_N","item":"20X40 - Pool Safety cover - Center end step","includes":"28 pcs (based on spec sheet)","weight":"","comment":""},{"bag":"YPC-PB- 018","products":"YPC-SC-1632_N","item":"16X32 - Pool Safety cover","includes":"22 pcs (based on spec sheet)","weight":"","comment":""},{"bag":"YPC-PB- 019","products":"YPC-SC-1836-CT_N","item":"18X36 - Pool Safety cover - Center end step","includes":"30 pcs (based on spec sheet)","weight":"","comment":""},{"bag":"YPC-PB- 020","products":"YPC-BRPC-OS-,12FT,10FT,8FT","item":"Diamond series pool covers","includes":"4 pegs + 4 Ropes","weight":"","comment":""},{"bag":"YPC-PB- 021","products":"YPC-BRPC-OS-15FT","item":"Diamond series pool covers","includes":"5 pegs + 5 Ropes","weight":"","comment":""},{"bag":"YPC-PB- 022","products":"YPC-BRPC-OS-18FT","item":"Diamond series pool covers","includes":"6 pegs + 6 Ropes","weight":"","comment":""},{"bag":"YPC-PB- 023","products":"YPC-BRPC-OS-21FT, 24FT","item":"Diamond series pool covers","includes":"12 pegs + 12 Ropes","weight":"","comment":""},{"bag":"YPC-PB- 024","products":"EU-YPC-RO-850, EU-YPC-RLF-850","item":"EU Pool cover & Leaf net","includes":"Cable  84ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 025","products":"EU-YPC-RO-720, EU-YPC-RLF-720","item":"EU Pool cover & Leaf net","includes":"Cable  71ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 026","products":"EU-YPC-RO-680, EU-YPC-RLF-680","item":"EU Pool cover & Leaf net","includes":"Cable  67ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 027","products":"EU-YPC-RO-610, EU-YPC-RLF-610","item":"EU Pool cover & Leaf net","includes":"Cable  60ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 028","products":"EU-YPC-RO-560, EU-YPC-RLF-560","item":"EU Pool cover & Leaf net","includes":"Cable  54ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 029","products":"EU-YPC-RO-520, EU-YPC-RLF-520","item":"EU Pool cover & Leaf net","includes":"Cable  50ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 030","products":"EU-YPC-RO-460, EU-YPC-RLF-460","item":"EU Pool cover & Leaf net","includes":"Cable  44ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 031","products":"EU-YPC-RO-420, EU-YPC-RLF-420","item":"EU Pool cover & Leaf net","includes":"Cable  40ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 032","products":"YPC-PF-4x12","item":"Pool fence section kit 4x12","includes":"5 deck sleeves, 5 caps, 1 fence connector with latch & loop","weight":"","comment":""},{"bag":"YPC-PB- 033","products":"YPC-OV-AG-640360","item":"640x360 - Pool cover - Oval","includes":"Cable 52ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 034","products":"YPC-OV-AG-710440","item":"710x440 - Pool cover - Oval","includes":"Cable 60ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 035","products":"YPC-OV-AG-810440","item":"810x440 - Pool cover - Oval","includes":"Cable 66ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 036","products":"YPC-OV-AG-840540","item":"840x540 - Pool cover - Oval","includes":"Cable 72ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 037","products":"YPC-OV-AG-880480","item":"880x480 - Pool cover - Oval","includes":"Cable 72ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 038","products":"YPC-OV-AG-980530","item":"980x530 - Pool cover - Oval","includes":"Cable 81ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 039","products":"YPC-PF-GK-01","item":"Pool fence gate kit","includes":"12 screws, 12 bolts, 1 Allen key, 1 Screw key, 4 plastic caps","weight":"","comment":""},{"bag":"YPC-PB- 040","products":"YPC-RE-AG-1220","item":"12 ft × 20 ft Pool cover -\n Rectangular above ground","includes":"Cable 77ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 041","products":"YPC-RE-AG-1224","item":"12 ft × 24 ft Pool cover -\n Rectangular above ground","includes":"Cable 85ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 042","products":"YPC-RE-AG-1624","item":"16 ft × 24 ft Pool cover -\n Rectangular above ground","includes":"Cable 93ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 043","products":"YPC-RE-AG-1632","item":"16 ft × 32 ft Pool cover -\n Rectangular above ground","includes":"Cable 109ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 044","products":"YPC-RE-AG-1836","item":"18 ft × 36 ft Pool cover -\n Rectangular above ground","includes":"Cable 121ft & Winch","weight":"","comment":""},{"bag":"YPC-PB- 045","products":"YPC-RE-AG-2040","item":"20 ft × 40 ft Pool cover -\n Rectangular above ground","includes":"Cable 133ft & Winch","weight":"","comment":""}],"updated":{"manuals":"19.7.26","bags":"23.4.26"}};
+function mdTables(){return (S.settings||{}).master||null}
+function codeKey(s){return String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}
+function bagCode(s){var m=String(s||"").match(/([A-Z]{2,4})\s*-\s*PB\s*-?\s*(\d{2,4})/i);return m?(m[1]+"-PB-"+m[2]).toUpperCase():null}
+/* "YPC-BRPC-OS-,12FT,10FT,8FT" and "YPC-BRPC-OS-21FT, 24FT" -> full SKUs; "_N" suffix ignored */
+function expandSkuList(s){var out=[],prefix="";String(s||"").split(/[,\n;]+/).map(function(t){return t.trim()}).filter(Boolean).forEach(function(t){
+  t=t.replace(/\s*-\s*/g,"-").replace(/\s+/g,"");
+  if(/-$/.test(t)){prefix=t;return}
+  if(!/[A-Z]{2,}-/i.test(t)&&prefix){out.push(prefix+t);return}
+  var i=t.lastIndexOf("-");if(i>0)prefix=t.slice(0,i+1);out.push(t)});return out}
+function mdSkuKey(s){return normSku(String(s||"").replace(/_N$/i,""))}
+function mdManuals(){var t=mdTables();var m={};(t&&t.manuals||[]).forEach(function(x){m[codeKey(x.sku)]=x});return m}
+function mdBags(){var t=mdTables();var by={},bySku={};(t&&t.bags||[]).forEach(function(x){var b=bagCode(x.bag)||String(x.bag).toUpperCase();(by[b]=by[b]||[]).push(x);
+  expandSkuList(x.products).forEach(function(s){(bySku[mdSkuKey(s)]=bySku[mdSkuKey(s)]||[]).push(b)})});return {by:by,bySku:bySku}}
+function specSheetOf(sp){return sp&&sp.data&&sp.data.sheet?sp.data.sheet:{}}
+function specBag(sp){var r=specRowData(sp)||{},b=bagCode(r.comments);if(b)return b;
+  var pb=(specSheetOf(sp).parts||[]).find(function(p){return /parts?\s*bag/i.test(p.part||"")});if(pb)return bagCode([pb.comment,pb.material,pb.finish].join(" "));
+  return null}
+function isEuSku(i,sp){if(/^EU-/i.test(i.sku||"")||/^EU\b/i.test(famOf(i)))return true;
+  var c=S.catalog.filter(function(x){return catKey(x.sku)===catKey(i.sku)});if(c.length)return c.every(function(x){return x.market==="EU"});
+  return !!(sp&&/(^|[^A-Z])EU([^A-Z]|$)/.test(String(sp.file_name||"")))}
+/* checks per SKU for the current tab */
+function mdCheck(tab,i,sp,ctx){
+  var out=[];if(!sp)return [{lvl:"warn",t:"No spec sheet"}];var sh=specSheetOf(sp);
+  if(tab==="manuals"){
+    var man=String(sh.manual||"").trim(),war=String(sh.warranty||"").trim();
+    if(!man)out.push({lvl:"bad",t:"No user manual on the spec sheet"});
+    else if(ctx.tables&&!ctx.man[codeKey(man)])out.push({lvl:"bad",t:man+" is not in Oded's manuals table"});
+    else if(ctx.man[codeKey(man)]&&/use\s+updated/i.test(ctx.man[codeKey(man)].comment||""))out.push({lvl:"warn",t:ctx.man[codeKey(man)].comment});
+    if(man&&isEuSku(i,sp)&&!/EU$/i.test(man))out.push({lvl:"warn",t:"EU product with a non-EU manual"});
+    if(man&&!isEuSku(i,sp)&&/EU$/i.test(man))out.push({lvl:"warn",t:"US product with an EU manual"});
+    if(!war)out.push({lvl:"warn",t:"No warranty brochure"});
+    else if(ctx.tables&&!ctx.man[codeKey(war)])out.push({lvl:"bad",t:war+" is not in Oded's manuals table"});
+  }else if(tab==="bags"){
+    var b=specBag(sp),tb=uniq(ctx.bags.bySku[mdSkuKey(i.sku)]||[]);
+    if(b&&ctx.tables&&!ctx.bags.by[b])out.push({lvl:"bad",t:b+" is not in Oded's parts bag table"});
+    if(b&&tb.length&&tb.indexOf(b)<0)out.push({lvl:"bad",t:"Spec sheet says "+b+", Oded's table says "+tb.join(", ")});
+    if(!b&&tb.length)out.push({lvl:"warn",t:"Not on the spec sheet; Oded's table says "+tb.join(", ")});
+    if(b&&ctx.tables&&!tb.length)out.push({lvl:"info",t:"SKU not listed in Oded's table"});
+  }else{
+    if(!(sh.parts||[]).length)out.push({lvl:"warn",t:"No parts/materials table on the spec sheet"});
+  }
+  return out;
+}
+function mdTagHtml(c){if(!c.length)return '<span class="tag ok">OK</span>';return c.map(function(x){return '<div><span class="tag '+(x.lvl==="bad"?"bad":x.lvl==="warn"?"warn":"info")+'">'+esc(x.t)+'</span></div>'}).join("")}
+function viewMaster(){
+  var tab=ui.mdTab||"manuals",t=mdTables(),ctx={tables:!!t,man:mdManuals(),bags:mdBags()};
+  var h='<div class="head"><div><h1>Master data</h1><p class="lede">Manuals, parts bags and materials as written on the spec sheets, checked against Oded\'s tables.</p></div><div class="toolbar" style="margin:0">'+
+    (t?'<span class="small muted">Oded\'s tables: manuals '+esc((t.updated||{}).manuals||"")+', parts bags '+esc((t.updated||{}).bags||"")+'</span>':'<button class="btn" type="button" data-act="md-seed">Load Oded\'s tables</button>')+
+    '<button class="btn ghost" type="button" data-act="md-import">Update a table from Excel</button></div></div>';
+  var items=S.items.filter(function(i){return (ui.mdDisc||!isDisc(i))});
+  var brands=uniq(items.map(function(i){return i.brand||"Yankee"})).sort(),fams=uniq(items.filter(function(i){return !ui.mdBrand||(i.brand||"Yankee")===ui.mdBrand}).map(famOf)).sort();
+  var q=(ui.mdQ||"").trim().toLowerCase();
+  var rows=items.filter(function(i){return (!ui.mdBrand||(i.brand||"Yankee")===ui.mdBrand)&&(!ui.mdFam||famOf(i)===ui.mdFam)}).map(function(i){var sp=currentSpec(i);return {i:i,sp:sp,c:mdCheck(tab,i,sp,ctx)}});
+  if(q)rows=rows.filter(function(r){var sh=specSheetOf(r.sp),rd=specRowData(r.sp)||{};return [r.i.sku,r.i.description,famOf(r.i),sh.manual,sh.warranty,specBag(r.sp),(sh.parts||[]).map(function(p){return [p.part,p.material,p.finish,p.comment].join(" ")}).join(" "),rd.comments].join(" ").toLowerCase().indexOf(q)>=0});
+  var issueN=function(tb){return items.filter(function(i){return (!ui.mdBrand||(i.brand||"Yankee")===ui.mdBrand)&&(!ui.mdFam||famOf(i)===ui.mdFam)}).filter(function(i){return mdCheck(tb,i,currentSpec(i),ctx).some(function(x){return x.lvl!=="info"})}).length};
+  if(ui.mdIssues)rows=rows.filter(function(r){return r.c.some(function(x){return x.lvl!=="info"})});
+  var TABS=[["manuals","Manuals"],["bags","Parts bags"],["materials","Materials"]];
+  h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="mdQ" value="'+esc(ui.mdQ||"")+'" placeholder="SKU, manual, parts bag, material"></label>'+
+    '<label class="field">Brand<select id="mdB"><option value="">All brands</option>'+brands.map(function(b){return '<option'+(ui.mdBrand===b?" selected":"")+'>'+esc(b)+'</option>'}).join("")+'</select></label>'+
+    '<label class="field">Family<select id="mdF"><option value="">All families</option>'+fams.map(function(f){return '<option'+(ui.mdFam===f?" selected":"")+'>'+esc(f)+'</option>'}).join("")+'</select></label>'+
+    '<label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="mdI"'+(ui.mdIssues?" checked":"")+'> Only items to check</label></div>';
+  h+='<div class="toolbar" role="tablist" style="gap:0;margin:0 0 10px">'+TABS.map(function(x){var on=x[0]===tab,n=issueN(x[0]);return '<button type="button" role="tab" aria-selected="'+on+'" class="btn'+(on?'':' ghost')+'" style="border-radius:0;'+(x[0]==="manuals"?'border-radius:8px 0 0 8px;':x[0]==="materials"?'border-radius:0 8px 8px 0;':'')+'" data-md-tab="'+x[0]+'">'+x[1]+(n?' <span class="tag warn" style="margin-left:6px">'+n+'</span>':'')+'</button>'}).join("")+'</div>';
+  if(!rows.length)return h+'<div class="panel empty">Nothing matches.</div>'+mdRefPanel(tab,ctx,items);
+  var cols=tab==="manuals"?["SKU","Product","User manual","Warranty brochure","Check"]:tab==="bags"?["SKU","Product","Parts bag (spec sheet)","Bag contents (Oded's table)","Check"]:["SKU / part","Product / material","Finish & properties","Comments","Check"];
+  var fg={},fo=[];rows.forEach(function(r){var f=famOf(r.i);if(!fg[f]){fg[f]=[];fo.push(f)}fg[f].push(r)});fo.sort();
+  var openAll=!!(q||ui.mdIssues||ui.mdFam);
+  h+='<div class="toolbar" style="margin:-4px 0 8px"><button class="iconbtn" type="button" data-act="md-expand">Expand all</button><button class="iconbtn" type="button" data-act="md-collapse">Collapse all</button></div>';
+  h+='<div class="tablewrap"><table><thead><tr>'+cols.map(function(c){return '<th>'+c+'</th>'}).join("")+'</tr></thead><tbody>'+fo.map(function(f){var rs=fg[f],open=openAll||(ui.mdOpen||{})[f],bad=rs.filter(function(r){return r.c.some(function(x){return x.lvl!=="info"})}).length;
+    var head='<tr class="grp" data-md-toggle="'+esc(f)+'"><td colspan="5"><span class="caret">'+(open?"▾":"▸")+'</span> <strong>'+esc(f)+'</strong> <span class="small muted">'+plural(rs.length,"item")+'</span> '+(bad?'<span class="tag warn">'+bad+' to check</span>':'<span class="tag ok">All OK</span>')+'</td></tr>';
+    if(!open)return head;
+    var sg={},so=[];rs.forEach(function(r){var k=r.sp?r.sp.file_path:"none";if(!sg[k]){sg[k]=[];so.push(k)}sg[k].push(r)});so.sort(function(a,b){return (a==="none")-(b==="none")});
+    return head+so.map(function(k){var g=sg[k],sp=g[0].sp,sh=specSheetOf(sp);
+      var sheetRow='<tr class="sub" style="background:var(--rule-soft)"><td colspan="5" style="padding-left:30px">'+(sp?'<strong>'+esc(sp.file_name||"Spec sheet")+'</strong> <span class="tag info">v'+esc(sp.version)+'</span>'+(sp.supplier?' <span class="tag">'+esc(knownName(sp.supplier))+'</span>':'')+(sh.updatedOn?' <span class="small muted">updated '+esc(sh.updatedOn)+(sh.updatedBy?' by '+esc(sh.updatedBy):'')+'</span>':'')+' <button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button>':'<span class="muted">No spec sheet</span>')+'</td></tr>';
+      if(tab==="materials"){var parts=sh.parts||[];
+        return sheetRow+(parts.length?parts.map(function(p){return '<tr class="sub"><td style="padding-left:52px"><strong>'+esc(p.part||"")+'</strong></td><td>'+esc(p.material||"")+'</td><td class="small">'+esc(p.finish||"")+'</td><td class="small">'+esc(p.comment||"")+'</td><td></td></tr>'}).join(""):'')+
+          '<tr class="sub"><td colspan="4" style="padding-left:52px" class="small"><span class="muted">SKUs:</span> <span class="mono">'+esc(g.map(function(r){return r.i.sku}).join(", "))+'</span></td><td>'+mdTagHtml(g[0].c)+'</td></tr>'}
+      return sheetRow+g.slice().sort(function(a,b){return String(a.i.sku).localeCompare(String(b.i.sku))}).map(function(r){var shh=specSheetOf(r.sp);
+        var c3,c4;
+        if(tab==="manuals"){var mm=ctx.man[codeKey(shh.manual)],ww=ctx.man[codeKey(shh.warranty)];
+          c3=shh.manual?'<span class="mono">'+esc(shh.manual)+'</span>'+(mm&&mm.desc?'<div class="small muted">'+esc(mm.desc)+'</div>':''):'<span class="muted">–</span>';
+          c4=shh.warranty?'<span class="mono">'+esc(shh.warranty)+'</span>'+(ww&&ww.desc?'<div class="small muted">'+esc(ww.desc)+'</div>':''):'<span class="muted">–</span>'}
+        else{var b=specBag(r.sp),bt=b?ctx.bags.by[b]:null;
+          c3=b?'<span class="mono">'+esc(b)+'</span>':'<span class="muted">–</span>';
+          c4=bt?esc(uniq(bt.map(function(x){return x.includes})).join("; "))+(bt[0].weight?'<div class="small muted">'+esc(bt[0].weight)+'</div>':''):'<span class="muted">–</span>'}
+        return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:52px">'+esc(r.i.sku)+(isDisc(r.i)?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(r.i.description||(specRowData(r.sp)||{}).product||"")+'</td><td>'+c3+'</td><td class="small">'+c4+'</td><td>'+mdTagHtml(r.c)+'</td></tr>'}).join("")}).join("")}).join("")+'</tbody></table></div>';
+  return h+mdRefPanel(tab,ctx,items);
+}
+/* Oded's table, with where each entry is used on the spec sheets */
+function mdRefPanel(tab,ctx,items){
+  var t=mdTables();if(!t||tab==="materials")return "";
+  var used={};items.forEach(function(i){var sp=currentSpec(i);if(!sp)return;var sh=specSheetOf(sp);
+    (tab==="manuals"?[sh.manual,sh.warranty]:[specBag(sp)]).forEach(function(v){if(!v)return;var k=tab==="manuals"?codeKey(v):v;(used[k]=used[k]||[]).push(i.sku)})});
+  if(tab==="manuals"){
+    var unk=Object.keys(used).filter(function(k){return !ctx.man[k]});
+    return '<section class="panel" style="margin-top:20px"><h2>Oded\'s manuals table</h2><div class="tablewrap"><table><thead><tr><th>Manual</th><th>Details</th><th>Comments</th><th>Used on spec sheets</th></tr></thead><tbody>'+
+      t.manuals.map(function(m){var u=used[codeKey(m.sku)]||[];return '<tr><td class="mono">'+esc(m.sku)+'</td><td>'+esc(m.desc||"")+'</td><td class="small">'+esc(m.comment||"")+'</td><td class="small">'+(u.length?plural(u.length,"SKU")+' <span class="muted mono">'+esc(u.slice(0,6).join(", "))+(u.length>6?"…":"")+'</span>':'<span class="muted">Not used</span>')+'</td></tr>'}).join("")+'</tbody></table></div>'+
+      (unk.length?'<p class="small" style="margin:10px 0 0"><span class="tag bad">On spec sheets but not in the table</span> '+unk.map(function(k){return '<span class="mono">'+esc(k)+'</span> ('+plural(used[k].length,"SKU")+')'}).join(", ")+'</p>':'')+'</section>';
+  }
+  var bagKeys=Object.keys(ctx.bags.by).sort(),unkB=Object.keys(used).filter(function(k){return !ctx.bags.by[k]});
+  var libSet={};S.items.forEach(function(i){libSet[mdSkuKey(i.sku)]=1});
+  return '<section class="panel" style="margin-top:20px"><h2>Oded\'s parts bag table</h2><div class="tablewrap"><table><thead><tr><th>Parts bag</th><th>For products (Oded\'s table)</th><th>Includes</th><th>Used on spec sheets</th></tr></thead><tbody>'+
+    bagKeys.map(function(b){var rows=ctx.bags.by[b],u=uniq(used[b]||[]),listed=uniq([].concat.apply([],rows.map(function(x){return expandSkuList(x.products)})));
+      var unknown=listed.filter(function(s){return !libSet[mdSkuKey(s)]});
+      return '<tr><td class="mono" style="white-space:nowrap">'+esc(b)+'</td><td class="small"><span class="mono">'+esc(listed.join(", "))+'</span>'+(unknown.length?'<div><span class="tag warn">Not in the library: '+esc(unknown.join(", "))+'</span></div>':'')+'</td><td class="small">'+esc(uniq(rows.map(function(x){return x.includes})).join("; "))+'</td><td class="small">'+(u.length?'<span class="mono">'+esc(u.join(", "))+'</span>':'<span class="muted">Not used</span>')+'</td></tr>'}).join("")+'</tbody></table></div>'+
+    (unkB.length?'<p class="small" style="margin:10px 0 0"><span class="tag bad">On spec sheets but not in the table</span> '+unkB.map(function(k){return '<span class="mono">'+esc(k)+'</span>'}).join(", ")+'</p>':'')+'</section>';
+}
+function bindMaster(){
+  var q=$("#mdQ");if(q)q.addEventListener("input",function(){ui.mdQ=q.value;clearTimeout(q._t);q._t=setTimeout(function(){render();var n=$("#mdQ");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)});
+  var b=$("#mdB");if(b)b.addEventListener("change",function(){ui.mdBrand=b.value;ui.mdFam="";render()});
+  var f=$("#mdF");if(f)f.addEventListener("change",function(){ui.mdFam=f.value;render()});
+  var i=$("#mdI");if(i)i.addEventListener("change",function(){ui.mdIssues=i.checked;render()});
+}
+async function saveMaster(m){await api.settings(Object.assign({},S.settings||{},{master:m}));await reload()}
+function parseMasterExcel(buf){
+  var wb=XLSX.read(buf,{type:"array"}),ws=wb.Sheets[wb.SheetNames[0]],A=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:null,blankrows:false});
+  var hi=A.findIndex(function(r){return r.some(function(c){return /manual\s*sku|parts\s*bag\s*sku/i.test(String(c||""))})});if(hi<0)throw new Error("This isn't the manuals or the parts bag table (no 'Manual SKU' or 'Parts bag SKU' column).");
+  var H=A[hi].map(function(c){return String(c||"").trim().toLowerCase()}),col=function(re){return H.findIndex(function(x){return re.test(x)})};
+  var upd="";A.slice(0,hi).forEach(function(r){r.forEach(function(c){var m=String(c||"").match(/\d{1,2}[.\/]\d{1,2}[.\/]\d{2,4}/);if(m&&!upd)upd=m[0]})});
+  if(col(/manual\s*sku/)>=0){var cs=col(/manual\s*sku/),cd=col(/details|product/),cc=col(/comment/);
+    return {kind:"manuals",updated:upd,rows:A.slice(hi+1).map(function(r){return {sku:String(r[cs]||"").trim(),desc:String(cd>=0&&r[cd]||"").trim(),comment:String(cc>=0&&r[cc]||"").trim()}}).filter(function(x){return /MN/i.test(x.sku)})}}
+  var cb=col(/parts\s*bag\s*sku/),cp=col(/product\s*sku/),ci=col(/for\s*item/),cn=col(/includes/),cw=col(/weight/),cm=col(/comment/);
+  return {kind:"bags",updated:upd,rows:A.slice(hi+1).map(function(r){var g=function(c){return c>=0&&r[c]!=null?String(r[c]).trim():""};return {bag:g(cb),products:g(cp),item:g(ci),includes:g(cn),weight:g(cw),comment:g(cm)}}).filter(function(x){return x.bag})};
+}
+
 /* ---------- dialogs ---------- */
 function openDialog(title,body,submit,danger,onOpen){
   return new Promise(function(resolve){
@@ -1440,7 +1568,7 @@ function parseSpecSheet(A,off){
       }
       continue}
     var lab=SPEC_LABELS.find(function(L){return L[2].test(fl)});
-    if(lab&&fi<=1){var rest=r.slice(fi+1).map(ctext).filter(Boolean);S2[lab[0]]=rest[0]||"";S2.cells[lab[0]]=addr(ri,fi+1);
+    if(lab&&fi<=1&&!(S2[lab[0]]&&!r.slice(fi+1).map(ctext).filter(Boolean).length)){var rest=r.slice(fi+1).map(ctext).filter(Boolean);S2[lab[0]]=rest[0]||"";S2.cells[lab[0]]=addr(ri,fi+1);
       var extraIdx=[];r.forEach(function(c,ci){if(ci>fi&&ctext(c))extraIdx.push(ci)});
       rest.slice(1).forEach(function(x,xi){if(/missing|tbd|pending|to be/i.test(x))out.sheetIssues.push(lab[1]+": \""+x+"\" (cell "+addr(ri,extraIdx[xi+1])+")");else S2.notes.push(lab[1]+": "+x)})}
     if(/^parts$/.test(fl)){var ph=r,pmap={};ph.forEach(function(c,ci){var t=ctext(c).toLowerCase();if(/material/.test(t))pmap.material=ci;else if(/finish/.test(t))pmap.finish=ci;else if(/^comments?$/.test(t))pmap.comment=ci});
@@ -1896,6 +2024,8 @@ document.addEventListener("click",function(ev){
   var dor=ev.target.closest("[data-del-order]");if(dor){var od=S.orders.find(function(x){return x.id===dor.dataset.delOrder});if(od)deleteOrder(od);return}
   var tr=ev.target.closest("tr[data-open]");if(tr){go("order-"+tr.dataset.open);return}
   var ct=ev.target.closest("tr[data-cat-toggle]");if(ct&&!ev.target.closest("button,a,input")){ui.catOpen[ct.dataset.catToggle]=!ui.catOpen[ct.dataset.catToggle];render();return}
+  var mdt=ev.target.closest("[data-md-tab]");if(mdt){ui.mdTab=mdt.dataset.mdTab;render();return}
+  var mdg=ev.target.closest("tr[data-md-toggle]");if(mdg&&!ev.target.closest("button,a,input")){ui.mdOpen=ui.mdOpen||{};ui.mdOpen[mdg.dataset.mdToggle]=!ui.mdOpen[mdg.dataset.mdToggle];render();return}
   var csf=ev.target.closest("[data-cat-supfam]");if(csf){setFamilySupplier(csf.dataset.catSupfam);return}
   var pk=ev.target.closest("[data-pack]");if(pk){packFromCatalog(pk.dataset.pack);return}
   var cep=ev.target.closest("[data-cat-editp]");if(cep){pickMarket(cep.dataset.catEditp.split(","),"Edit").then(function(c){if(c)editCatalog(c.id)});return}
@@ -1929,6 +2059,13 @@ document.addEventListener("click",function(ev){
     case "import-po":return importPO(null);
     case "add-item":return editItem(null);
     case "cat-add":return editCatalog(null);
+    case "md-seed":return saveMaster(MASTER_SEED).then(function(){toast("Oded's tables loaded: "+MASTER_SEED.manuals.length+" manuals, "+MASTER_SEED.bags.length+" parts bag rows",3500)});
+    case "md-import":return pickFile(".xlsx,.xls").then(function(f){if(!f)return;return readBuf(f).then(async function(b){var r;try{r=parseMasterExcel(b)}catch(e){toast(e.message,5000);return}
+      var m=Object.assign({manuals:[],bags:[],updated:{}},mdTables()||{});m.updated=Object.assign({},m.updated);
+      var ok=await openDialog("Update Oded's "+(r.kind==="manuals"?"manuals":"parts bag")+" table",'<p style="margin:0">'+esc(f.name)+': '+plural(r.rows.length,r.kind==="manuals"?"manual":"parts bag row")+(r.updated?', updated '+esc(r.updated):'')+'. This replaces the current '+(r.kind==="manuals"?"manuals":"parts bag")+' table ('+(m[r.kind]||[]).length+' rows).</p>',"Replace table");
+      if(!ok)return;m[r.kind]=r.rows;m.updated[r.kind]=r.updated||todayISO();await saveMaster(m);toast("Table updated")})});
+    case "md-expand":S.items.forEach(function(i){ui.mdOpen=ui.mdOpen||{};ui.mdOpen[famOf(i)]=true});render();return;
+    case "md-collapse":ui.mdOpen={};render();return;
     case "cat-seed":return importCatalog(SEED_CATALOG,"From the CATALOG sheet");
     case "cat-import":return pickFile(".xlsx,.xls,.csv").then(function(f){if(!f)return;return readBuf(f).then(function(b){var p;try{p=parseCatalogSheet(b,f.name)}catch(e){toast(e.message,5000);return}return importCatalog(p.rows,f.name+(p.skipped?" ("+p.skipped+" marked D left out)":"")+(p.notFound?" ("+p.notFound+" not listed in that market left out)":""))})});
     case "cat-seed-ec":return importCatalog(SEED_EVERCOVER,"From the EVERCOVER sheet (USA and CA tabs)");
