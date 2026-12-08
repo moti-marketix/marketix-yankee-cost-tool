@@ -9,7 +9,7 @@
 /* Factory links: /factory/<link-name> opens the supplier portal for that factory */
 (function(){
   var m=location.pathname.match(/^(.*\/)factory\/([^\/]+)\/?$/);
-  if(m)location.replace(m[1]+"factory.html?f="+encodeURIComponent(m[2])+location.hash);
+  if(m)location.replace(m[1]+"factory.html?f="+encodeURIComponent(m[2])+"&v="+Date.now()+location.hash); /* v= always loads the latest portal, never a cached copy */
 })();
 </script>
 <style>body{font:16px/1.5 system-ui,sans-serif;color:#222;display:grid;place-items:center;min-height:90vh;margin:0}</style>
