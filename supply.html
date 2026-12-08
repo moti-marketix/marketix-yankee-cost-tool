@@ -153,7 +153,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="factory-access">Factory access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 8 Dec, 10:05</span>
+      <span class="small" style="opacity:.7">Version 8 Dec, 10:15</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -405,21 +405,26 @@ function viewOrders(){
   var noPI=open.filter(function(o){return statusIdx(o.status)>=1&&!hasPI(o,orderLines(o.id))}).length;
   var withIssues=open.filter(function(o){return issueCount(o)>0}).length;
   var specGaps=open.reduce(function(s,o){return s+missingSpecs(o)},0);
-  h+='<div class="cards"><div class="card"><div class="k">Open orders</div><div class="v">'+open.length+'</div></div>'+
+  var list=S.orders.filter(function(o){return (!ui.brand||o.brand===ui.brand)&&(ui.status===""||(ui.status==="open"?o.status!=="delivered":o.status===ui.status))})
+    .sort(function(a,b){return String(b.po_date||"").localeCompare(String(a.po_date||""))||String(a.po_number||"").localeCompare(String(b.po_number||""))});
+  /* total cost of the orders shown: the PI total where there is one, otherwise the PO total */
+  var sum={qty:0,po:0,pi:0,cost:0,nPI:0};list.forEach(function(o){var t=totals(o),pi=o.pi_total!=null&&o.pi_total!==""?+o.pi_total:(t.hasPI?t.pi:null);
+    sum.qty+=+t.qty||0;sum.po+=+t.po||0;if(pi!=null){sum.pi+=pi;sum.nPI++}sum.cost+=pi!=null?pi:(+t.po||0)});
+  var filt=(ui.brand?ui.brand+" ":"")+(ui.status==="open"?"open orders":ui.status===""?"orders":statusLabel(ui.status).toLowerCase()+" orders");
+  h+='<div class="cards"><div class="card" style="border-color:var(--accent)"><div class="k">Total cost</div><div class="v">'+money(r2(sum.cost),"USD")+'</div><div class="s">'+plural(list.length,"order").replace(/orders?$/,"")+filt+' · '+(sum.nPI===list.length?"PI totals":sum.nPI?sum.nPI+" by PI, "+(list.length-sum.nPI)+" by PO (no PI yet)":"PO totals (no PIs yet)")+'</div></div>'+
+     '<div class="card"><div class="k">Open orders</div><div class="v">'+open.length+'</div></div>'+
      '<div class="card"><div class="k">Waiting for PI</div><div class="v">'+noPI+'</div><div class="s">PO sent, no PI yet</div></div>'+
      '<div class="card"><div class="k">PI issues to check</div><div class="v">'+withIssues+'</div><div class="s">'+plural(withIssues,"order")+'</div></div>'+
      '<div class="card"><div class="k">Missing spec sheets</div><div class="v">'+specGaps+'</div><div class="s">across open orders</div></div></div>';
   h+='<div class="toolbar"><label class="field">Brand<select id="fBrand"><option value="">All brands</option>'+BRANDS.map(function(b){return '<option'+(ui.brand===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label>'+
      '<label class="field">Status<select id="fStatus"><option value="open"'+(ui.status==="open"?' selected':'')+'>Open orders</option><option value=""'+(ui.status===""?' selected':'')+'>All</option>'+STATUSES.map(function(s){return '<option value="'+s.id+'"'+(ui.status===s.id?' selected':'')+'>'+s.label+'</option>'}).join("")+'</select></label></div>';
-  var list=S.orders.filter(function(o){return (!ui.brand||o.brand===ui.brand)&&(ui.status===""||(ui.status==="open"?o.status!=="delivered":o.status===ui.status))})
-    .sort(function(a,b){return String(b.po_date||"").localeCompare(String(a.po_date||""))||String(a.po_number||"").localeCompare(String(b.po_number||""))});
   if(!list.length)return h+'<div class="panel empty">No orders match.</div>';
   h+='<div class="tablewrap"><table><thead><tr><th>Order</th><th>Brand</th><th>Markets</th><th>Supplier</th><th>PO date</th><th>Due</th><th class="num">Qty</th><th class="num">PO total</th><th class="num">PI total</th><th>Status</th><th>Checks</th><th></th></tr></thead><tbody>'+
     list.map(function(o){var t=totals(o),ic=issueCount(o),ms=missingSpecs(o);var shownPI=o.pi_total!=null&&o.pi_total!==""?+o.pi_total:(t.hasPI?t.pi:null);
       return '<tr class="click" data-open="'+o.id+'"><td><strong>'+esc(o.po_number||"(no PO no.)")+'</strong><div class="small muted">'+esc(o.title||"")+'</div></td><td>'+esc(o.brand||"")+'</td><td>'+esc(o.markets||"")+'</td><td class="small">'+esc(o.supplier||"–")+'</td>'+
         '<td style="white-space:nowrap">'+dateLabel(o.po_date)+'</td><td style="white-space:nowrap">'+dateLabel(o.due_date)+'</td><td class="num">'+qty(t.qty)+'</td><td class="num">'+money(t.po,o.currency)+'</td><td class="num">'+(shownPI!=null?money(shownPI,o.currency):'<span class="muted">–</span>')+'</td>'+
         '<td><span class="tag info">'+esc(statusLabel(o.status))+'</span></td><td>'+(ic?'<span class="tag bad">'+plural(ic,"PI issue")+'</span> ':(t.hasPI?(piCheck(o).length?'<span class="tag info">PI: notes to review</span> ':'<span class="tag ok">PI matches</span> '):''))+(ms?'<span class="tag warn">'+ms+' spec sheets missing</span>':'')+(function(){var a=bkPart(o,"deposit"),b=bkPart(o,"balance");return (a&&a.status==="paid"?' <span class="tag ok">Deposit paid</span>':'')+(b&&b.status==="paid"?' <span class="tag ok">Balance paid</span>':'')})()+'</td><td class="actions"><button class="iconbtn del" type="button" data-del-order="'+o.id+'">Delete</button></td></tr>'}).join("")+
-    '</tbody></table></div>';
+    '</tbody><tfoot><tr style="font-weight:700;border-top:2px solid var(--rule)"><td colspan="6">Total · '+plural(list.length,"order")+'</td><td class="num">'+qty(sum.qty)+'</td><td class="num">'+money(r2(sum.po),"USD")+'</td><td class="num">'+(sum.nPI?money(r2(sum.pi),"USD"):'<span class="muted">–</span>')+'</td><td colspan="3" class="small muted" style="font-weight:400">'+(sum.nPI&&sum.nPI<list.length?'PI total covers '+sum.nPI+' of '+list.length+' orders':'')+'</td></tr></tfoot></table></div>';
   return h;
 }
 function bindOrders(){
