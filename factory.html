@@ -152,7 +152,7 @@ tr.click{cursor:pointer}
     <ul id="navList"></ul>
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
-      <span class="small" style="opacity:.7">View only · Version 7 Dec, 18:30</span>
+      <span class="small" style="opacity:.7">View only · Version 8 Dec, 10:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -229,7 +229,7 @@ async function downloadSpec(specId){
 var NAV=[{id:"orders",label:"Orders",icon:'<path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16"/>'},
   {id:"catalog",label:"Catalog",icon:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>'},
   {id:"items",label:"Item library",icon:'<path d="M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5zM13 14h6v6h-6z"/>'},
-  {id:"master",label:"Master data",icon:'<path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'}];
+  {id:"master",label:"Master data",icon:'<path d="M4 6h16M4 12h16M4 18h16M9 4v16"/>'}];
 function renderNav(){var cur=ui.view==="order"?"orders":ui.view;
   $("#navList").innerHTML=PIN&&S.loaded?NAV.map(function(n){return '<li><a href="#'+n.id+'"'+(cur===n.id?' aria-current="page"':'')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+n.icon+'</svg>'+n.label+'</a></li>'}).join(""):"";
   $("#facName").textContent=S.loaded&&S.factory.name?S.factory.name:LINKNAME||"Supplier portal";
