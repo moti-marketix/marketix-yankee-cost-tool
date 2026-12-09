@@ -95,6 +95,10 @@ td.actions{text-align:right;white-space:nowrap}
 .tag.bad{background:var(--danger-soft);color:var(--danger)}
 .tag.info{background:var(--accent-soft);color:var(--accent)}
 .tag.off{background:var(--rule-soft);color:var(--muted)}
+/* payment status: paid = green, due = red, soft "acrylic" fills (same as Bookkeeping) */
+.tag.paid{background:rgba(46,160,90,.14);color:#1E7A45;border:1px solid rgba(46,160,90,.35)}
+.tag.due{background:rgba(214,69,54,.12);color:#B3362A;border:1px solid rgba(214,69,54,.32)}
+@media (prefers-color-scheme:dark){.tag.paid{background:rgba(92,196,151,.16);color:#7FDDB0;border-color:rgba(92,196,151,.4)}.tag.due{background:rgba(230,122,102,.16);color:#F2A090;border-color:rgba(230,122,102,.4)}}
 .muted{color:var(--muted)}
 .small{font-size:13px}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
@@ -152,7 +156,7 @@ tr.click{cursor:pointer}
     <ul id="navList"></ul>
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
-      <span class="small" style="opacity:.7">View only · Version 8 Dec, 10:15</span>
+      <span class="small" style="opacity:.7">View only · Version 9 Dec, 15:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -181,6 +185,15 @@ try{PIN=localStorage.getItem(KEY)||""}catch(e){}
 /* helpers */
 function $(s,r){return (r||document).querySelector(s)}
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function money(n){if(n==null||n===""||isNaN(+n))return "–";return new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(+n)}
+function monthName(m){if(!m)return "";var p=String(m).split("-");return new Date(+p[0],+p[1]-1,1).toLocaleDateString("en-GB",{month:"short",year:"numeric"})}
+/* payments for an order: PI total, deposit and balance (paid or due) and what is still open */
+function payInfo(o){var p=o.pay||{},tot=p.pi_total!=null?+p.pi_total:null,parts=(p.parts||[]).slice(),est=false;
+  if(tot!=null&&!parts.length){var dep=p.pi_deposit!=null?+p.pi_deposit:(p.deposit_pct!=null?Math.round(tot*p.deposit_pct)/100:null);
+    if(dep!=null){parts=[{part:"deposit",amount:dep,status:"open"},{part:"balance",amount:Math.round((tot-dep)*100)/100,status:"open"}];est=true}}
+  var paid=parts.reduce(function(s,x){return s+(x.status==="paid"?+(x.paid_amount!=null?x.paid_amount:x.amount)||0:0)},0);
+  return {total:tot,parts:parts,paid:paid,open:tot!=null?Math.round((tot-paid)*100)/100:null,est:est}}
+function payTag(x){return x.status==="paid"?'<span class="tag paid">Paid'+(x.paid_on?' '+dateLabel(x.paid_on):'')+'</span>':'<span class="tag due">Due'+(x.month?' '+esc(monthName(x.month)):'')+'</span>'}
 function qty(n){if(n==null||n==="")return "–";return new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(n)}
 function dateLabel(iso){if(!iso)return "";var p=String(iso).slice(0,10).split("-");if(p.length<3)return esc(iso);var d=new Date(+p[0],+p[1]-1,+p[2]);return d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})}
 function normSku(s){return String(s||"").toUpperCase().replace(/[\s_\-.]/g,"")}
@@ -268,8 +281,15 @@ function viewOrders(){
   h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="oq" value="'+esc(ui.orderQ)+'" placeholder="PO number, title or SKU"></label>'+
     '<label class="field">Show<select id="os"><option value="open"'+(ui.orderShow==="open"?" selected":"")+'>Open orders ('+nOpen+')</option><option value="all"'+(ui.orderShow==="all"?" selected":"")+'>All orders ('+S.orders.length+')</option></select></label></div>';
   if(!list.length)return h+'<div class="panel empty">No orders match.</div>';
-  return h+'<div class="tablewrap"><table><thead><tr><th>PO</th><th>Order</th><th>Markets</th><th>PO date</th><th>Ship by</th><th class="num">Lines</th><th class="num">Pcs</th><th>Status</th></tr></thead><tbody>'+
-    list.map(function(o){return '<tr class="click" data-open="'+o.id+'" tabindex="0"><td class="mono" style="white-space:nowrap"><strong>'+esc(o.po_number||"–")+'</strong></td><td>'+esc(o.title||"")+(o.brand?'<div class="small muted">'+esc(o.brand)+'</div>':'')+'</td><td>'+esc(o.markets||"")+'</td><td style="white-space:nowrap">'+dateLabel(o.po_date)+'</td><td style="white-space:nowrap">'+dateLabel(o.due_date)+'</td><td class="num">'+orderLines(o.id).length+'</td><td class="num">'+qty(orderPcs(o))+'</td><td>'+statusTag(o.status)+'</td></tr>'}).join("")+'</tbody></table></div>';
+  var T={total:0,paid:0,open:0,n:0};list.forEach(function(o){var P=payInfo(o);if(P.total!=null){T.total+=P.total;T.paid+=P.paid;T.open+=P.open;T.n++}});
+  if(T.n)h+='<div class="cards"><div class="card"><div class="k">PI total</div><div class="v">'+money(T.total)+'</div><div class="s">'+plural(T.n,"order")+' with a PI</div></div>'+
+    '<div class="card"><div class="k">Paid</div><div class="v" style="color:#1E7A45">'+money(T.paid)+'</div></div>'+
+    '<div class="card"><div class="k">Open balance</div><div class="v" style="color:#B3362A">'+money(T.open)+'</div></div></div>';
+  return h+'<div class="tablewrap"><table><thead><tr><th>PO</th><th>Order</th><th>Markets</th><th>PO date</th><th>Ship by</th><th class="num">Pcs</th><th>Status</th><th class="num">PI total</th><th>Payments</th><th class="num">Open balance</th></tr></thead><tbody>'+
+    list.map(function(o){var P=payInfo(o);return '<tr class="click" data-open="'+o.id+'" tabindex="0"><td class="mono" style="white-space:nowrap"><strong>'+esc(o.po_number||"–")+'</strong></td><td>'+esc(o.title||"")+(o.brand?'<div class="small muted">'+esc(o.brand)+'</div>':'')+'</td><td>'+esc(o.markets||"")+'</td><td style="white-space:nowrap">'+dateLabel(o.po_date)+'</td><td style="white-space:nowrap">'+dateLabel(o.due_date)+'</td><td class="num">'+qty(orderPcs(o))+'</td><td>'+statusTag(o.status)+'</td><td class="num">'+(P.total!=null?money(P.total):'<span class="muted small">No PI yet</span>')+'</td>'+
+      '<td style="white-space:nowrap">'+P.parts.map(function(x){return '<div class="small" style="margin:2px 0">'+(x.part==="deposit"?"Deposit":"Balance")+' '+money(x.amount)+' '+payTag(x)+'</div>'}).join("")+'</td>'+
+      '<td class="num"><strong'+(P.open>0?' style="color:#B3362A"':'')+'>'+(P.total==null?'–':P.open>0?money(P.open):'<span class="tag paid">Fully paid</span>')+'</strong></td></tr>'}).join("")+
+    (T.n?'<tr class="sum"><td colspan="7">Total</td><td class="num">'+money(T.total)+'</td><td class="small">Paid '+money(T.paid)+'</td><td class="num"><strong>'+money(T.open)+'</strong></td></tr>':'')+'</tbody></table></div>';
 }
 function bindOrders(){
   var q=$("#oq");if(q)q.addEventListener("input",function(){ui.orderQ=q.value;clearTimeout(q._t);q._t=setTimeout(function(){render();var n=$("#oq");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)});
@@ -288,6 +308,10 @@ function viewOrder(o){
     '<div class="card"><div class="k">Ship by</div><div class="v" style="font-size:20px">'+(dateLabel(o.due_date)||"–")+'</div></div>'+
     '<div class="card"><div class="k">Total quantity</div><div class="v" style="font-size:20px">'+qty(pcs)+' pcs</div><div class="s">'+plural(L.length,"line")+'</div></div>'+
     (o.pi_number?'<div class="card"><div class="k">Your PI</div><div class="v mono" style="font-size:18px">'+esc(o.pi_number)+'</div><div class="s">'+(o.pi_date?dateLabel(o.pi_date):"")+'</div></div>':'')+'</div>';
+  var P=payInfo(o);
+  h+='<section class="panel"><h2>Payments</h2>'+(P.total==null?'<p class="muted small" style="margin:0">No PI yet. Payments show here once your PI is received.</p>':
+    '<div class="cards" style="margin-bottom:12px"><div class="card"><div class="k">PI total</div><div class="v" style="font-size:20px">'+money(P.total)+'</div></div><div class="card"><div class="k">Paid</div><div class="v" style="font-size:20px;color:#1E7A45">'+money(P.paid)+'</div></div><div class="card"><div class="k">Open balance</div><div class="v" style="font-size:20px'+(P.open>0?';color:#B3362A':'')+'">'+(P.open>0?money(P.open):'Fully paid')+'</div></div></div>'+
+    (P.parts.length?'<table><thead><tr><th>Payment</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>'+P.parts.map(function(x){return '<tr><td>'+(x.part==="deposit"?"Deposit":"Balance")+'</td><td class="num">'+money(x.status==="paid"&&x.paid_amount!=null?x.paid_amount:x.amount)+'</td><td>'+payTag(x)+'</td></tr>'}).join("")+'</tbody></table>'+(P.est?'<p class="small muted" style="margin:8px 0 0">Deposit and balance worked out from the PI; no payment dates set yet.</p>':''):''))+'</section>';
   h+='<section class="panel"><h2>Progress</h2><ol class="steps">'+STATUSES.map(function(s,i){var done=i<=idx;return '<li class="'+(done?"done":"")+(i===idx?" cur":"")+'"><span>'+esc(s.label)+'</span>'+(done&&log[s.id]?'<small>'+dateLabel(log[s.id])+'</small>':'')+'</li>'}).join("")+'</ol></section>';
   h+='<div class="tablewrap"><table><thead><tr><th class="num">#</th><th>SKU</th><th>FNSKU</th><th>Product</th><th class="num">Qty</th>'+ks.map(function(k){return '<th class="num">'+esc(k)+'</th>'}).join("")+'<th>Required delivery</th><th>Spec sheet</th></tr></thead><tbody>'+
     L.map(function(l){var it=itemBySku(l.sku);return '<tr><td class="num small muted">'+esc(l.line_no==null?"":l.line_no)+'</td><td class="mono" style="white-space:nowrap">'+esc(l.sku)+(isDisc(it)?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td class="mono small">'+esc(fnskuOf(l.sku,l.fnsku))+'</td><td>'+esc(l.description||(it&&it.description)||"")+'</td><td class="num"><strong>'+qty(l.qty)+'</strong></td>'+

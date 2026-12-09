@@ -90,6 +90,13 @@ tr.sum td.num span{border-bottom:3px double var(--ink);padding-bottom:1px}
 .tag.off{background:var(--rule-soft);color:var(--muted)}
 .fcval{font-style:italic}
 .tag.pi{background:var(--rule-soft);color:var(--ink);font-weight:600}
+/* payment status: paid = green, due/open = red, soft "acrylic" fills */
+.tag.paid{background:rgba(46,160,90,.14);color:#1E7A45;border:1px solid rgba(46,160,90,.35)}
+.tag.due{background:rgba(214,69,54,.12);color:#B3362A;border:1px solid rgba(214,69,54,.32)}
+:root[data-theme="dark"] .tag.paid{background:rgba(92,196,151,.16);color:#7FDDB0;border-color:rgba(92,196,151,.4)}
+:root[data-theme="dark"] .tag.due{background:rgba(230,122,102,.16);color:#F2A090;border-color:rgba(230,122,102,.4)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tag.paid{background:rgba(92,196,151,.16);color:#7FDDB0;border-color:rgba(92,196,151,.4)}
+  :root:not([data-theme="light"]) .tag.due{background:rgba(230,122,102,.16);color:#F2A090;border-color:rgba(230,122,102,.4)}}
 .btn.small{padding:4px 12px;font-size:13px;margin-right:4px}
 .fxcalc{background:var(--accent-soft);border-radius:6px;padding:10px 12px;font-size:14px}
 .col .l{font-size:11px;color:var(--muted);margin-top:6px;white-space:nowrap}
@@ -609,7 +616,7 @@ function viewByMonth(){
   var active=rows.filter(function(r){return r.n}).length||1;
   h+='<div class="tablewrap"><table><thead><tr><th>Month</th><th class="num">Payments</th><th>Biggest supplier</th><th class="num">Actual</th><th class="num">Forecast</th><th class="num">Total</th></tr></thead><tbody>'+
     rows.slice().reverse().map(function(r){
-      var fcCell=r.f?money(r.f):(r.replaced?'<span class="tag off" title="Forecast marked paid">Paid</span>':'–');
+      var fcCell=r.f?money(r.f):(r.replaced?'<span class="tag paid" title="Forecast marked paid">Paid</span>':'–');
       return '<tr><td>'+(r.n?'<button class="sublink" type="button" data-month="'+r.k+'">'+esc(monthLabel(r.k))+'</button>':'<span class="muted">'+esc(monthLabel(r.k))+'</span>')+'</td><td class="num">'+r.n+'</td><td>'+(r.top?esc(supName(r.top)):'')+'</td><td class="num'+(r.a?'':' muted')+'">'+money(r.a)+'</td><td class="num fcval'+(r.f?'':' muted')+'">'+fcCell+'</td><td class="num'+(r.t?'':' muted')+'">'+money(r.t)+'</td></tr>'}).join("")+
     '<tr class="sum"><td>Total</td><td class="num">'+n+'</td><td class="muted" style="font-weight:500">Average actual '+money(aTot/active)+' per active month</td><td class="num"><span>'+money(aTot)+'</span></td><td class="num fcval">'+money(fTot)+'</td><td class="num"><span>'+money(round2(aTot+fTot))+'</span></td></tr></tbody></table></div>';
   return h;
@@ -738,7 +745,7 @@ function viewForecast(){
       var diff=e?round2(e.amount-(+f.amount||0)):null;
       var acts=!S.canWrite?'':paid?'<td></td>':'<td class="actions"><button class="btn small" type="button" data-pay-fc="'+esc(f.id)+'">Paid</button><button class="iconbtn" type="button" data-edit-fc="'+esc(f.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-fc="'+esc(f.id)+'">Delete</button></td>';
       return '<tr>'+(S.canWrite?'<td>'+(paid?'':'<input type="checkbox" data-fcsel="'+esc(f.id)+'"'+(ui.fcSel[f.id]?' checked':'')+' aria-label="Select">')+'</td>':'')+'<td style="white-space:nowrap">'+esc(monthLabel(f.month))+(f.status!=="paid"?earlyTag(f.month+"-01",false):"")+'</td><td>'+esc(fcName(f.supplierId))+'</td><td>'+fcSource(f)+'</td><td class="num fcval">'+money(f.amount)+'</td>'+
-        '<td>'+(paid?'<span class="tag off">Paid'+(e?' '+esc(dateLabel(e.date)):'')+'</span>':'<span class="tag on">Open</span>')+'</td>'+
+        '<td>'+(paid?'<span class="tag paid">Paid'+(e?' '+esc(dateLabel(e.date)):'')+'</span>':'<span class="tag due">Open</span>')+'</td>'+
         '<td class="num">'+(e?money(e.amount):'<span class="muted">–</span>')+'</td>'+
         '<td class="num">'+(diff===null||diff===0?'':(diff>0?'+':'')+money(diff))+'</td>'+acts+'</tr>'}).join("")+
     '<tr class="sum"><td colspan="'+(S.canWrite?4:3)+'">Still open ('+plural(openN,"forecast")+')</td><td class="num"><span>'+money(round2(openTot))+'</span></td><td colspan="'+(S.canWrite?4:3)+'"></td></tr></tbody></table></div>';
@@ -756,7 +763,7 @@ function piParts(pi){
 }
 function partCell(p){
   if(!p.amount)return '<span class="muted">–</span>';
-  return money(p.amount)+'<div style="margin-top:3px">'+(p.paid?'<span class="tag off">Paid'+(p.expense?' '+esc(dateLabel(p.expense.date)):'')+'</span>':'<span class="tag on">Due '+esc(p.month?monthLabel(p.month):"")+'</span>')+
+  return money(p.amount)+'<div style="margin-top:3px">'+(p.paid?'<span class="tag paid">Paid'+(p.expense?' '+esc(dateLabel(p.expense.date)):'')+'</span>':'<span class="tag due">Due '+esc(p.month?monthLabel(p.month):"")+'</span>')+
     (!p.paid&&p.fc&&S.canWrite?' <button class="iconbtn" type="button" data-pay-fc="'+esc(p.fc.id)+'">Mark paid</button>':'')+'</div>';
 }
 function piFormFields(pi){
@@ -849,7 +856,7 @@ function viewPI(){
       tT+=pi.total;tD+=parts[0].amount;tB+=parts[1].amount;tR+=remaining;
       return '<tr><td><strong>'+esc(pi.piNumber||"(no number)")+'</strong>'+(pi.sourceOrderId?' <span class="tag info" style="font-size:11px">Supply &amp; QC</span>':'')+(pi.note?'<div class="muted" style="font-size:13px">'+esc(pi.note)+'</div>':'')+'</td><td>'+esc(supName(pi.supplierId))+'</td><td style="white-space:nowrap">'+(pi.piDate?dateLabel(pi.piDate):'')+'</td>'+
         '<td class="num">'+money(pi.total)+'</td><td>'+partCell(parts[0])+'</td><td>'+partCell(parts[1])+'</td>'+
-        '<td class="num">'+(remaining?money(remaining):'<span class="tag off">Fully paid</span>')+'</td>'+
+        '<td class="num">'+(remaining?money(remaining):'<span class="tag paid">Fully paid</span>')+'</td>'+
         (S.canWrite?'<td class="actions"><button class="iconbtn" type="button" data-edit-pi="'+esc(pi.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-pi="'+esc(pi.id)+'">Delete</button></td>':'')+'</tr>'}).join("")+
     '<tr class="sum"><td colspan="3">Total ('+plural(list.length,"PI")+')</td><td class="num"><span>'+money(round2(tT))+'</span></td><td>'+money(round2(tD))+'</td><td>'+money(round2(tB))+'</td><td class="num"><span>'+money(round2(tR))+'</span></td>'+(S.canWrite?'<td></td>':'')+'</tr></tbody></table></div>';
   return h;

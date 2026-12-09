@@ -153,7 +153,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="factory-access">Factory access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 8 Dec, 10:15</span>
+      <span class="small" style="opacity:.7">Version 9 Dec, 15:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -1978,7 +1978,7 @@ async function factoryAccess(){
   var r=await sb.rpc("sc_fac_list",{p:PIN});
   if(r.error){await openDialog("Factory access",'<p style="margin:0">The supplier portal isn\'t set up yet. Run <strong>factory-portal.sql</strong> in the Supabase SQL editor, then try again.</p>',null);return}
   var list=Array.isArray(r.data)?r.data:[];
-  var body='<p class="small muted" style="margin:0">Factories open the read-only supplier portal with their own PIN. Each sees only its own orders (once past Draft), the items it makes, their spec sheets, master data (manuals, parts bags, materials) and catalog entries. No prices, totals, payments, notes or PI checks.</p>'+
+  var body='<p class="small muted" style="margin:0">Factories open the read-only supplier portal with their own PIN. Each sees only its own orders (once past Draft), the items it makes, their spec sheets, master data (manuals, parts bags, materials) and catalog entries. No line prices, notes or PI checks; each order shows its PI total, deposit and balance (paid or due) and the open balance.</p>'+
     '<p class="small muted" style="margin:0">Each factory has its own link, and its PIN works only on that link.</p>'+
     (list.length?'<div class="tablewrap"><table><thead><tr><th>Factory</th><th>Link</th><th>Matches supplier</th><th>Can see</th><th>Last opened</th><th></th></tr></thead><tbody>'+list.map(function(f){
       return '<tr><td><strong>'+esc(f.name)+'</strong>'+(f.active?'':' <span class="tag off">Off</span>')+'</td><td class="small">'+(f.slug?'<a class="mono" href="'+esc(portalUrl(f.slug))+'" target="_blank" rel="noopener">factory/'+esc(f.slug)+'</a> <button class="iconbtn" type="button" data-fac-copy="'+esc(portalUrl(f.slug))+'">Copy</button>':'<span class="muted">Run the updated factory-portal.sql</span>')+'</td><td class="small">'+esc(f.match_keys)+'</td><td class="small">'+plural(+f.orders||0,"order")+', '+plural(+f.specs||0,"spec sheet")+'</td><td class="small">'+(f.last_seen?dateLabel(f.last_seen):'<span class="muted">Never</span>')+'</td>'+
