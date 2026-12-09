@@ -10,6 +10,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
 :root{
   --bg:#F2F4F7; --surface:#FFFFFF; --ink:#16202B; --muted:#5B6878; --rule:#CDD5DF; --rule-soft:#E4E9EF;
@@ -156,7 +158,7 @@ tr.click{cursor:pointer}
     <ul id="navList"></ul>
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
-      <span class="small" style="opacity:.7">View only · Version 9 Dec, 15:00</span>
+      <span class="small" style="opacity:.7">View only · Version 9 Dec, 15:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -226,8 +228,12 @@ function rpcErr(r){if(r.error){toast("Couldn't reach the server. Check your conn
   if(r.data&&r.data.error){if(r.data.error==="pin"||r.data.error==="locked")lockOut(r.data.error);var e=new Error(r.data.error);e.code=r.data.error;throw e}return r.data}
 async function reload(){
   var d=await sb.rpc("sc_fac_load",SLUG?{p:PIN,f:SLUG}:{p:PIN}).then(rpcErr);
-  S.factory=d.factory||{};S.master=d.master||{manuals:[],bags:[]};S.orders=d.orders||[];S.lines=d.lines||[];S.items=d.items||[];S.specs=d.specs||[];S.catalog=d.catalog||[];S.loaded=true;S.at=Date.now();render();
+  S.factory=d.factory||{};S.master=d.master||{manuals:[],bags:[]};S.orders=d.orders||[];S.lines=d.lines||[];S.items=d.items||[];S.specs=d.specs||[];S.catalog=d.catalog||[];S.files=d.files||[];S.pack=d.pack||{};S.loaded=true;S.at=Date.now();render();
 }
+function b64Bytes(b64){var bin=atob(b64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+function fileSafe(t){return String(t||"").replace(/[\\\/:*?"<>|]+/g," ").replace(/\s+/g," ").trim()}
+async function fetchSpecBytes(sp){var d=await sb.rpc("sc_fac_file",{p:PIN,spec:sp.id}).then(rpcErr);return {name:d.name||sp.file_name,bytes:b64Bytes(d.b64)}}
+async function fetchBlob(id){var d=await sb.rpc("sc_fac_blob",{p:PIN,fid_:id}).then(rpcErr);return {name:d.name,bytes:b64Bytes(d.b64)}}
 async function downloadSpec(specId){
   var sp=S.specs.find(function(s){return s.id===specId});if(!sp)return;
   if(!sp.file_ready){toast("This file isn't available yet. Please check again later.",4500);return}
@@ -302,12 +308,14 @@ function viewOrder(o){
   var L=orderLines(o.id),ks=splitKeys(L),pcs=orderPcs(o);
   var log={};(o.status_log||[]).forEach(function(e){if(e&&e.status)log[e.status]=e.at});
   var idx=statusIdx(o.status);
-  var h='<p class="small"><a href="#orders">← Orders</a></p><div class="head"><div><h1>'+esc(orderName(o))+'</h1><p class="lede">'+esc([o.brand,o.markets].filter(Boolean).join(" · "))+'</p></div><div class="toolbar" style="margin:0"><button class="btn ghost" type="button" data-xls="'+o.id+'">Download lines (Excel)</button></div></div>';
+  var h='<p class="small"><a href="#orders">← Orders</a></p><div class="head"><div><h1>'+esc(orderName(o))+'</h1><p class="lede">'+esc([o.brand,o.markets].filter(Boolean).join(" · "))+'</p></div><div class="toolbar" style="margin:0"><button class="btn ghost" type="button" data-xls="'+o.id+'">Download lines (Excel)</button><button class="btn ghost" type="button" data-pack="'+o.id+'">Packaging &amp; labels</button><button class="btn" type="button" data-zip="'+o.id+'">Download complete order</button></div></div>';
   h+='<div class="cards"><div class="card"><div class="k">Status</div><div class="v" style="font-size:20px">'+esc(statusLabel(o.status))+'</div></div>'+
     '<div class="card"><div class="k">PO date</div><div class="v" style="font-size:20px">'+(dateLabel(o.po_date)||"–")+'</div></div>'+
     '<div class="card"><div class="k">Ship by</div><div class="v" style="font-size:20px">'+(dateLabel(o.due_date)||"–")+'</div></div>'+
     '<div class="card"><div class="k">Total quantity</div><div class="v" style="font-size:20px">'+qty(pcs)+' pcs</div><div class="s">'+plural(L.length,"line")+'</div></div>'+
     (o.pi_number?'<div class="card"><div class="k">Your PI</div><div class="v mono" style="font-size:18px">'+esc(o.pi_number)+'</div><div class="s">'+(o.pi_date?dateLabel(o.pi_date):"")+'</div></div>':'')+'</div>';
+  var F=S.files.filter(function(x){return x.order_id===o.id});
+  if(F.length)h+='<section class="panel"><h2>Files</h2><table><tbody>'+F.map(function(f){return '<tr><td style="width:60px"><span class="tag info">'+(f.kind==="pi"?"PI":"PO")+'</span></td><td>'+esc(f.name||"")+'</td><td class="actions"><button class="iconbtn" type="button" data-file="'+esc(f.id)+'">Download</button></td></tr>'}).join("")+'</tbody></table></section>';
   var P=payInfo(o);
   h+='<section class="panel"><h2>Payments</h2>'+(P.total==null?'<p class="muted small" style="margin:0">No PI yet. Payments show here once your PI is received.</p>':
     '<div class="cards" style="margin-bottom:12px"><div class="card"><div class="k">PI total</div><div class="v" style="font-size:20px">'+money(P.total)+'</div></div><div class="card"><div class="k">Paid</div><div class="v" style="font-size:20px;color:#1E7A45">'+money(P.paid)+'</div></div><div class="card"><div class="k">Open balance</div><div class="v" style="font-size:20px'+(P.open>0?';color:#B3362A':'')+'">'+(P.open>0?money(P.open):'Fully paid')+'</div></div></div>'+
@@ -320,7 +328,7 @@ function viewOrder(o){
     '<tr class="sum"><td></td><td colspan="3">Total</td><td class="num">'+qty(pcs)+'</td>'+ks.map(function(k){return '<td class="num">'+qty(L.reduce(function(s,l){return s+(l.qty_split&&+l.qty_split[k]||0)},0))+'</td>'}).join("")+'<td colspan="2"></td></tr></tbody></table></div>';
   return h;
 }
-function exportOrder(o){
+function exportOrder(o,asBytes){
   if(!window.XLSX){toast("The Excel library didn't load. Refresh and try again.",4000);return}
   var L=orderLines(o.id),ks=splitKeys(L);
   var rows=[[orderName(o)],["Brand",o.brand||"","Markets",o.markets||""],["PO date",o.po_date||"","Ship by",o.due_date||""],["Status",statusLabel(o.status)],[],
@@ -329,7 +337,87 @@ function exportOrder(o){
     .concat([["","Total","","",L.reduce(function(s,l){return s+(+l.qty||0)},0)]]);
   var ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:5},{wch:24},{wch:13},{wch:46},{wch:9}].concat(ks.map(function(){return {wch:8}})).concat([{wch:22},{wch:40}]);
   var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Order lines");
+  if(asBytes)return XLSX.write(wb,{type:"array",bookType:"xlsx"});
   XLSX.writeFile(wb,String(o.po_number||"Order").replace(/[^\w.\- ]+/g," ").trim()+" lines.xlsx");
+}
+
+/* complete order: PO and PI files, spec sheets, order lines and the packaging & labels sheet, in one ZIP */
+function orderFolder(o){return fileSafe((o.po_number||"Order")+" "+(o.brand||"")+" "+(o.markets||""))}
+async function downloadPackage(o){
+  if(!window.JSZip){toast("The ZIP library didn't load. Refresh and try again.",4000);return}
+  toast("Building the order package…",60000);
+  var zip=new JSZip(),root=zip.folder(orderFolder(o)),fails=[],map={po:"1 PO",pi:"2 PI"};
+  for(var f of S.files.filter(function(x){return x.order_id===o.id})){
+    try{if(!f.ready)throw 0;var b=await fetchBlob(f.id);root.folder(map[f.kind]).file(fileSafe(f.name||b.name),b.bytes)}catch(e){fails.push(f.name)}}
+  var seen={};for(var l of orderLines(o.id)){var sp=lineSpec(l);if(!sp||seen[sp.file_id])continue;seen[sp.file_id]=1;
+    try{if(!sp.file_ready)throw 0;var x=await fetchSpecBytes(sp);root.folder("3 Specs").file(fileSafe(sp.file_name||x.name),x.bytes)}catch(e){fails.push(sp.file_name)}}
+  root.file("Order lines.xlsx",exportOrder(o,true));
+  try{var pk=await buildPackWorkbook(o);if(pk)root.file(pk.name,pk.bytes)}catch(e){fails.push("Packaging & labels sheet")}
+  var blob=new Blob([await zip.generateAsync({type:"uint8array"})],{type:"application/zip"});downloadBlob(blob,orderFolder(o)+".zip");
+  toast(fails.length?"Downloaded, but "+fails.length+" file(s) aren't available yet: "+fails.join(", "):"Order package downloaded",fails.length?7000:3000);
+}
+
+/* packaging & labels info sheet: one tab per product family on the PO (same sheet as Elight's) */
+function packSize(c){
+  var t=String(c.product||"").replace(/[’′']/g,"ft ").replace(/×/g,"x");
+  var m=t.match(/(\d+(?:\.\d+)?)\s*(?:ft|cm)?\s*x\s*(\d+(?:\.\d+)?)\s*(-?\s*ft\.?|\s*cm)?/i);
+  if(m){var u=/cm/i.test(m[3]||"")||/cm/i.test(t)?"cm":"ft";return m[1]+"x"+m[2]+u}
+  m=t.match(/(\d+(?:\.\d+)?)\s*(-?\s*ft\.?|\s*cm)/i);if(m)return m[1]+(/cm/i.test(m[2])?"cm":"ft");
+  var cm=/cm|eu-/i.test(t+" "+c.sku),d=String(c.sku||"").match(/(\d{2,6})(?!.*\d{2,})/);
+  m=t.match(/\b(\d{1,3})\s+(round|oval|rect|square)/i);if(m)return m[1]+(cm?"cm":"ft");
+  if(d){var s=d[1];if(s.length===4)return s.slice(0,2)+"x"+s.slice(2)+(cm?"cm":"ft");if(s.length===6)return s.slice(0,3)+"x"+s.slice(3)+"cm";if(s.length===7)return s.slice(0,4)+"x"+s.slice(4)+"cm";return s+(cm||s.length===3?"cm":"ft")}
+  return "";
+}
+function packShape(c,fam){var t=(c.product||"")+" "+(fam||"");return /round/i.test(t)?"ROUND":/oval/i.test(t)?"OVAL":/rect/i.test(t)?"RECTANGULAR":/square/i.test(t)?"SQUARE":""}
+function packDefaults(fam,items){
+  var f=String(fam||"").toLowerCase(),p=items.map(function(c){return c.product||""}).join(" ").toLowerCase();
+  var name=/solar/.test(f)?"SOLAR POOL COVER":/leaf/.test(f)?"LEAF NET":/liner/.test(f)?"LINER PAD":/pillow/.test(f)?"POOL COVER PILLOW":/fence/.test(f)?"POOL FENCE":/tube/.test(f)?"WATER WEIGHT TUBES":/safety/.test(f)?"SAFETY COVER":/tarp/.test(f)?"HEAVY DUTY TARP":/cover/.test(f)?"POOL COVER":String(fam||"").toUpperCase();
+  var pool=/cover|solar|leaf|liner/.test(f);
+  var desc=/above ground/.test(p)?"for above ground swimming pools":/in ground/.test(p)?"for in ground swimming pools":pool&&/round|oval/.test(f+" "+p)?"for above ground swimming pools":pool&&/rect/.test(f+" "+p)?"for in ground swimming pools":pool?"for swimming pools":"";
+  return {title:String(fam||"").toUpperCase(),productName:name,description:desc};
+}
+function markets(o){return String(o.markets||"").split(/[,\/+]+/).map(function(s){return s.trim()}).filter(Boolean)}
+function orderPackGroups(o){
+  var mk=(markets(o)[0]||"US").toUpperCase(),g={},order=[];
+  orderLines(o.id).forEach(function(l){var cands=S.catalog.filter(function(c){return normSku(c.sku)===normSku(l.sku)});var c=cands.find(function(x){return x.market===mk})||cands[0];
+    var it=itemBySku(l.sku);var e=c||{market:mk,family:(it&&it.family)||"Not in catalog",sku:l.sku,product:l.description||"",fnsku:it&&it.fnsku};
+    var k=(e.market||"US")+"||"+(e.family||"No family");if(!g[k]){g[k]={k:k,fam:e.family||"No family",items:[]};order.push(k)}
+    if(!g[k].items.some(function(x){return normSku(x.sku)===normSku(e.sku)}))g[k].items.push(e)});
+  return order.map(function(k){return g[k]});
+}
+function packRows(items,cfg,fam){return items.slice().sort(function(a,b){return (parseFloat(packSize(b))||0)-(parseFloat(packSize(a))||0)||String(a.sku).localeCompare(String(b.sku))})
+  .map(function(c){var it=itemBySku(c.sku);return {name:cfg.productName,desc:cfg.description,shape:packShape(c,fam),size:packSize(c),sku:c.sku,barcode:c.fnsku||c.barcode||(it&&it.fnsku)||""}})}
+async function packImage(id){if(!id)return null;try{var b=await fetchBlob(id);return {buffer:b.bytes.buffer,ext:/\.png$/i.test(b.name||"")?"png":"jpeg"}}catch(e){return null}}
+async function addPackSheet(wb,cfg,rows,poNo,dateStr){
+  var name=String(cfg.title||"Sheet").replace(/[\\\/\?\*\[\]:]/g," ").slice(0,31)||"Sheet";var n=name,i=2;while(wb.getWorksheet(n))n=name.slice(0,28)+" "+(i++);
+  var ws=wb.addWorksheet(n);
+  ws.columns=[{width:3.3},{width:26},{width:30},{width:16},{width:14},{width:24},{width:17}];
+  ws.pageSetup={orientation:"landscape",paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2}};
+  ws.getRow(1).height=15;ws.getRow(2).height=15;ws.getRow(3).height=15;ws.getRow(4).height=150;
+  var lab=await packImage(cfg.label),car=await packImage(cfg.carton);
+  if(lab){var id=wb.addImage({buffer:lab.buffer,extension:lab.ext});ws.addImage(id,{tl:{col:2,row:0},ext:{width:175,height:247}})}
+  if(car){var id2=wb.addImage({buffer:car.buffer,extension:car.ext});ws.addImage(id2,{tl:{col:4.2,row:0},ext:{width:240,height:238}})}
+  var r5=ws.getRow(5);r5.getCell(2).value=cfg.title;r5.getCell(2).font={bold:true,size:11};r5.getCell(4).value=poNo||"";r5.getCell(4).font={bold:true,size:11};r5.height=17.25;
+  var r6=ws.getRow(6);r6.getCell(2).value="Date:";r6.getCell(2).font={bold:true};r6.getCell(3).value=dateStr;r6.height=26.25;
+  var hdr=["PRODUCT NAME","PRODUCT DESCRIPTION","PRODUCT SHAPE","PRODUCT SIZE","SKU","Barcode"],r7=ws.getRow(7);
+  var bd={style:"thin",color:{argb:"FF999999"}},box={top:bd,left:bd,bottom:bd,right:bd};
+  hdr.forEach(function(h,k){var c=r7.getCell(k+2);c.value=h;c.font={bold:true,size:10};c.border=box;c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFDCE8F3"}};c.alignment={vertical:"middle",wrapText:true}});
+  rows.forEach(function(x,k){var r=ws.getRow(8+k);r.height=26.25;[x.name,x.desc,x.shape,x.size,x.sku,x.barcode].forEach(function(v,j){var c=r.getCell(j+2);c.value=v;c.font={size:10};c.border=box;c.alignment={vertical:"middle"}})});
+}
+function dateDots(d){d=d||new Date();return d.getDate()+"."+(d.getMonth()+1)+"."+String(d.getFullYear()).slice(2)}
+async function buildPackWorkbook(o){
+  if(!window.ExcelJS)throw new Error("The Excel library didn't load. Refresh and try again.");
+  var groups=orderPackGroups(o);if(!groups.length)return null;
+  var wb=new ExcelJS.Workbook(),ds=dateDots();
+  for(var g of groups){var cfg=Object.assign(packDefaults(g.fam,g.items),(S.pack||{})[g.k]||{});["title","productName","description"].forEach(function(k){if(!cfg[k])cfg[k]=packDefaults(g.fam,g.items)[k]});
+    await addPackSheet(wb,cfg,packRows(g.items,cfg,g.fam),o.po_number||"",ds)}
+  return {name:fileSafe((o.po_number||"Order")+" packaging labels info "+ds)+".xlsx",bytes:new Uint8Array(await wb.xlsx.writeBuffer())};
+}
+async function downloadPack(o){
+  toast("Building the packaging & labels sheet…",20000);
+  try{var pk=await buildPackWorkbook(o);if(!pk){toast("This order has no lines.");return}
+    downloadBlob(new Blob([pk.bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),pk.name);toast("Downloaded",2500)}
+  catch(e){console.error(e);toast("Couldn't build the sheet: "+e.message,6000)}
 }
 
 /* catalog */
@@ -489,6 +577,10 @@ document.addEventListener("click",function(ev){
   var t;
   if((t=ev.target.closest("[data-spec-dl]"))){downloadSpec(t.dataset.specDl);return}
   if((t=ev.target.closest("[data-spec-view]"))){showSheet(t.dataset.specView);return}
+  if((t=ev.target.closest("[data-zip]"))){var o2=S.orders.find(function(x){return x.id===t.dataset.zip});if(o2)downloadPackage(o2).catch(function(e){console.error(e);toast("Couldn't build the package.",5000)});return}
+  if((t=ev.target.closest("[data-pack]"))){var o3=S.orders.find(function(x){return x.id===t.dataset.pack});if(o3)downloadPack(o3);return}
+  if((t=ev.target.closest("[data-file]"))){var f=S.files.find(function(x){return x.id===t.dataset.file});if(f){if(!f.ready){toast("This file isn't available yet. Please check again later.",4500);return}
+    fetchBlob(f.id).then(function(b){downloadBlob(new Blob([b.bytes]),f.name||b.name)}).catch(function(){toast("Couldn't download the file.",4000)})}return}
   if((t=ev.target.closest("[data-xls]"))){var o=S.orders.find(function(x){return x.id===t.dataset.xls});if(o)exportOrder(o);return}
   if((t=ev.target.closest("tr[data-open]"))){location.hash="order-"+t.dataset.open;return}
   if((t=ev.target.closest("tr[data-cat-toggle]"))){ui.catOpen[t.dataset.catToggle]=!ui.catOpen[t.dataset.catToggle];render();return}
