@@ -123,6 +123,18 @@ td.actions{text-align:right;white-space:nowrap}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .lock{max-width:380px;margin:14vh auto 0}
 dialog{border:1px solid var(--rule);border-radius:10px;padding:0;background:var(--surface);color:var(--ink);width:min(560px,calc(100% - 32px));max-height:calc(100vh - 40px)}
+dialog.wide{width:min(1400px,calc(100% - 32px))}
+.sv-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.sv-title{font-weight:700;font-size:16px}
+.sv-tabs{display:flex;gap:0}.sv-tabs .btn{border-radius:0}.sv-tabs .btn:first-child{border-radius:8px 0 0 8px}.sv-tabs .btn:last-child{border-radius:0 8px 8px 0}
+.sv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:4px}
+.sv-card{border:1px solid var(--rule);border-radius:8px;padding:10px 12px}
+.sv-card h3,.sv-h{font-size:13px;margin:0 0 6px;font-weight:700}.sv-h{margin:16px 0 6px}
+.sv-card dl{display:grid;grid-template-columns:minmax(110px,40%) 1fr;gap:4px 10px;margin:0;font-size:13px}
+.sv-card dt{color:var(--muted)}.sv-card dd{margin:0;word-break:break-word}
+.sv-scroll{overflow:auto}.sv-skus thead th{position:sticky;top:0;background:var(--surface);z-index:1}
+.sv-book{max-height:65vh;overflow:auto}
+.sv-ws table{border-collapse:collapse;font-size:12px}.sv-ws td{border:1px solid var(--rule);padding:3px 6px;vertical-align:top;white-space:pre-wrap;min-width:40px}
 dialog::backdrop{background:rgba(10,16,24,.5)}
 dialog form{padding:22px;display:flex;flex-direction:column;gap:14px}
 dialog h2{margin:0}
@@ -153,7 +165,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="factory-access">Factory access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 9 Dec, 15:30</span>
+      <span class="small" style="opacity:.7">Version 13 Dec, 16:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -548,7 +560,7 @@ function viewItems(){
           var head='<tr class="bucket" data-toggle="'+esc(b.key)+'"><td></td><td colspan="3" style="padding-left:30px"><span class="caret">'+(open?'▾':'▸')+'</span> '+
             (sp?'<strong>'+esc(sp.file_name)+'</strong> <span class="tag ok">v'+sp.version+'</span> '+supTag(sp.supplier)+(sheetIssues(sp).length?' <button class="tag warn" type="button" style="border:0;cursor:pointer" data-gaps-file="'+esc(sp.file_path)+'" title="See what\'s missing">Sheet: '+sheetIssues(sp).length+' missing</button>':'')+' <span class="small muted">'+dateLabel(sp.created_at)+', '+plural(b.items.length,"item")+'</span>'
                :'<strong>No spec sheet yet</strong> <span class="tag warn">'+plural(b.items.length,"item")+'</span>')+'</td>'+
-            '<td colspan="2" class="actions">'+(sp?(specIssues(sp).length||S.specs.some(function(s){return s.file_path===sp.file_path&&rowIssues(s).length})?'<button class="iconbtn" type="button" data-gaps-file="'+esc(sp.file_path)+'">What\'s missing</button>':'')+'<button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'">Open</button><button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button><button class="iconbtn" type="button" data-update-sheet="'+esc(sp.file_path)+'">Update sheet</button>':'')+'<button class="iconbtn del" type="button" data-del-bucket="'+esc(b.key)+'">Delete</button></td></tr>';
+            '<td colspan="2" class="actions">'+(sp?(specIssues(sp).length||S.specs.some(function(s){return s.file_path===sp.file_path&&rowIssues(s).length})?'<button class="iconbtn" type="button" data-gaps-file="'+esc(sp.file_path)+'">What\'s missing</button>':'')+'<button class="iconbtn" type="button" data-view-sheet="'+esc(sp.file_path)+'">View</button><button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'">Open</button><button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button><button class="iconbtn" type="button" data-update-sheet="'+esc(sp.file_path)+'">Update sheet</button>':'')+'<button class="iconbtn del" type="button" data-del-bucket="'+esc(b.key)+'">Delete</button></td></tr>';
           if(!open)return head;
           return head+b.items.map(function(i){var nv=specsFor(i.id).length;
             return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:58px'+(isDisc(i)?';text-decoration:line-through;color:var(--muted)':'')+'">'+esc(i.sku)+(isDisc(i)?' <span class="tag off" style="font-family:var(--font);text-decoration:none">Discontinued'+(i.replaced_by?', replaced by '+esc(i.replaced_by):'')+'</span>':'')+(itemGaps(i).length?' <button class="tag bad" type="button" style="font-family:var(--font);border:0;cursor:pointer" data-gaps-file="'+esc(libSpec(i).file_path)+'" title="See what\'s missing">'+itemGaps(i).length+' missing</button>':'')+(i.supplier?'<div class="small muted" style="font-family:var(--font)">'+esc(knownName(i.supplier))+'</div>':'')+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td></td>'+
@@ -1049,7 +1061,7 @@ function parseMasterExcel(buf){
 /* ---------- dialogs ---------- */
 function openDialog(title,body,submit,danger,onOpen){
   return new Promise(function(resolve){
-    var dlg=$("#dlg");
+    var dlg=$("#dlg");dlg.classList.remove("wide");
     dlg.innerHTML='<form method="dialog"><h2>'+esc(title)+'</h2>'+body+'<div class="dlg-actions"><button class="btn ghost" type="button" data-close>'+(submit?'Cancel':'Close')+'</button>'+(submit?'<button class="btn'+(danger?' danger':'')+'" type="submit">'+esc(submit)+'</button>':'')+'</div></form>';
     var form=dlg.querySelector("form"),done=false;
     function fin(v){if(done)return;done=true;dlg.close();resolve(v)}
@@ -1618,6 +1630,81 @@ function specDetailsHtml(sp){
   return (iss.length?'<div class="small" style="color:var(--danger);margin-bottom:6px"><strong>Missing or flagged:</strong> '+esc(iss.join("; "))+'</div>':'<div style="margin-bottom:6px"><span class="tag ok">Complete</span></div>')+
     '<div class="tablewrap" style="max-height:260px;overflow:auto"><table><tbody><tr><td colspan="2" class="small" style="font-weight:700">This SKU</td></tr>'+rowT+'<tr><td colspan="2" class="small" style="font-weight:700">Sheet</td></tr>'+shT+'</tbody></table></div>';
 }
+/* ---------- spec sheet viewer (same code in Supply & QC and the factory portal) ---------- */
+var SV_SHEET=[["manual","User manual"],["warranty","Warranty"],["packingType","Packing type"],["packing1","Packing material"],["packing2","Packing material ii"],["packing3","Packing material iii"],
+  ["origin","Country of origin"],["leadTime","Lead time (days)"],["moq","MOQ"],["hs","HS code"],["info","Additional info"]];
+var SV_ROW=[["product","Product"],["skuNote","Note next to the SKU"],["fnsku","FNSKU"],["barcode","Barcode"],["productDims","Product dimensions"],["netWeight","Net weight (kg)"],["packedDims","Packed dimensions"],
+  ["packedWeight","Packed weight (kg)"],["units","Units per master carton"],["masterDims","Master carton dimensions"],["masterWeight","Master carton weight (kg)"],["comments","Comments"]];
+var SV_SKIP={cells:1,issues:1,missing:1,parts:1,notes:1,factory:1,title:1,version:1,updatedBy:1,updatedOn:1,sku:1,cost:1,price:1,unitCost:1,unit_cost:1};
+function svText(v){if(v==null)return "";if(Array.isArray(v))return v.map(svText).filter(Boolean).join("; ");if(typeof v==="object")return Object.keys(v).map(function(k){return svText(v[k])}).filter(Boolean).join(" · ");return String(v).trim()}
+function svLabel(k,list){var f=list.find(function(x){return x[0]===k});return f?f[1]:k.replace(/[_.]/g," ").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,function(c){return c.toUpperCase()})}
+function svKeys(objs,list){var ks=list.map(function(x){return x[0]});objs.forEach(function(o){Object.keys(o||{}).forEach(function(k){if(ks.indexOf(k)<0&&!SV_SKIP[k])ks.push(k)})});
+  return ks.filter(function(k){return objs.some(function(o){return o&&svText(o[k])})})}
+function svCard(title,pairs){pairs=pairs.filter(function(p){return svText(p[1])});if(!pairs.length)return "";
+  return '<div class="sv-card"><h3>'+esc(title)+'</h3><dl>'+pairs.map(function(p){return '<dt>'+esc(p[0])+'</dt><dd>'+esc(svText(p[1]))+'</dd>'}).join("")+'</dl></div>'}
+/* v = {fileName, version, shared, sheet, rows:[{sku, r, note}]} */
+function specViewHtml(v){
+  var sh=v.sheet||{},f=sh.factory||{},rows=v.rows||[];
+  var info=svKeys([sh],SV_SHEET).map(function(k){return [svLabel(k,SV_SHEET),sh[k]]});
+  var parts=(Array.isArray(sh.parts)?sh.parts:[]).map(function(p){return typeof p==="string"?{part:p}:p||{}}).filter(function(p){return svText(p)});
+  var pcols=svKeys(parts,[["part","Part"],["material","Material"],["finish","Finish & properties"],["comment","Comments"]]);
+  var rcols=svKeys(rows.map(function(x){return x.r}),SV_ROW);
+  var fx=Object.keys(f).filter(function(k){return ["name","address","contact","email","phone"].indexOf(k)<0}).map(function(k){return [svLabel(k,[]),f[k]]});
+  var h='<div class="sv-head"><div><div class="sv-title">'+esc(sh.title||v.fileName||"Spec sheet")+'</div><div class="small muted">'+esc(v.fileName||"")+(v.version!=null?' · version '+esc(v.version):'')+(v.shared?' · '+esc(v.shared):'')+' · '+rows.length+' SKU'+(rows.length===1?'':'s')+'</div></div>'+
+    '<div class="sv-tabs" role="tablist"><button type="button" class="btn small" data-sv-tab="details" aria-selected="true">Details</button><button type="button" class="btn small ghost" data-sv-tab="sheet" aria-selected="false">Original sheet</button></div></div>';
+  h+='<div data-sv-pane="details"><div class="sv-grid">'+
+    svCard("Factory",[["Name",f.name],["Address",f.address],["Contact person",f.contact],["E-mail",f.email],["Phone",f.phone]].concat(fx))+
+    svCard("Sheet",[["Title",sh.title],["Version",sh.version],["Updated by",sh.updatedBy],["Updated on",sh.updatedOn]])+
+    svCard("Packing, manual and shipping",info)+'</div>';
+  if(parts.length)h+='<h3 class="sv-h">Parts and materials</h3><div class="tablewrap sv-scroll"><table><thead><tr>'+pcols.map(function(k){return '<th>'+esc(svLabel(k,[["part","Part"],["material","Material"],["finish","Finish & properties"],["comment","Comments"]]))+'</th>'}).join("")+'</tr></thead><tbody>'+
+    parts.map(function(p){return '<tr>'+pcols.map(function(k,j){return '<td'+(j===0?' style="font-weight:600"':' class="small"')+'>'+esc(svText(p[k]))+'</td>'}).join("")+'</tr>'}).join("")+'</tbody></table></div>';
+  h+='<h3 class="sv-h">SKUs on this sheet</h3><div class="tablewrap sv-scroll" style="max-height:50vh"><table class="sv-skus"><thead><tr><th>SKU</th>'+rcols.map(function(k){return '<th>'+esc(svLabel(k,SV_ROW))+'</th>'}).join("")+'</tr></thead><tbody>'+
+    rows.map(function(x){return '<tr><td class="mono" style="white-space:nowrap">'+esc(x.sku)+(x.note?' '+x.note:'')+'</td>'+rcols.map(function(k){return '<td class="small">'+esc(svText(x.r[k]))+'</td>'}).join("")+'</tr>'}).join("")+'</tbody></table></div>';
+  var notes=Array.isArray(sh.notes)?sh.notes.filter(Boolean):sh.notes?[sh.notes]:[];
+  if(notes.length)h+='<h3 class="sv-h">Notes</h3><ul class="small" style="margin:0;padding-left:18px">'+notes.map(function(n){return '<li>'+esc(svText(n))+'</li>'}).join("")+'</ul>';
+  h+='</div><div data-sv-pane="sheet" hidden><div class="sv-book small muted">Loading the original sheet…</div></div>';
+  return h;
+}
+/* render every worksheet of the original file as it is, one tab per worksheet */
+function svRenderBook(bytes,fileName,el){
+  if(/\.pdf$/i.test(fileName||"")){el.innerHTML='<p class="small muted">This spec sheet is a PDF. Use Download to open it.</p>';return}
+  if(!window.XLSX){el.innerHTML='<p class="small muted">The spreadsheet library didn\'t load. Refresh and try again.</p>';return}
+  var wb;try{wb=XLSX.read(bytes,{type:"array",cellStyles:false})}catch(e){el.innerHTML='<p class="small muted">Couldn\'t open this file. Use Download to open it.</p>';return}
+  var names=wb.SheetNames.filter(function(n){return wb.Sheets[n]&&wb.Sheets[n]["!ref"]});
+  el.className="sv-book";
+  el.innerHTML=(names.length>1?'<div class="sv-tabs" style="margin-bottom:8px">'+names.map(function(n,i){return '<button type="button" class="btn small'+(i?' ghost':'')+'" data-sv-ws="'+i+'">'+esc(n)+'</button>'}).join("")+'</div>':'')+
+    names.map(function(n,i){var ws=wb.Sheets[n],rg=XLSX.utils.decode_range(ws["!ref"]),mr=rg.s.r,mc=rg.s.c;
+      Object.keys(ws).forEach(function(k){if(k[0]==="!")return;var c=ws[k];if(c==null||c.v==null||String(c.v).trim()==="")return;var a=XLSX.utils.decode_cell(k);if(a.r>mr)mr=a.r;if(a.c>mc)mc=a.c});
+      ws["!ref"]=XLSX.utils.encode_range({s:rg.s,e:{r:mr,c:mc}});if(ws["!merges"])ws["!merges"]=ws["!merges"].filter(function(m){return m.s.r<=mr&&m.s.c<=mc}).map(function(m){return {s:m.s,e:{r:Math.min(m.e.r,mr),c:Math.min(m.e.c,mc)}}});
+      var html=XLSX.utils.sheet_to_html(ws,{editable:false});var m=html.match(/<table[\s\S]*<\/table>/i);
+      return '<div class="sv-ws" data-sv-wsp="'+i+'"'+(i?' hidden':'')+'>'+(m?m[0]:'')+'</div>'}).join("")+
+    '<p class="small muted" style="margin:8px 0 0">Pictures in the file aren\'t shown here. Download the original to see them.</p>';
+  el.querySelectorAll("[data-sv-ws]").forEach(function(b){b.addEventListener("click",function(){var i=b.dataset.svWs;
+    el.querySelectorAll("[data-sv-ws]").forEach(function(x){x.classList.toggle("ghost",x!==b)});el.querySelectorAll("[data-sv-wsp]").forEach(function(p){p.hidden=p.dataset.svWsp!==i})})});
+}
+/* wire the Details / Original sheet tabs; loadBytes() is called once, when Original sheet is first opened */
+function svBind(dlg,fileName,loadBytes){
+  var loaded=false;
+  dlg.querySelectorAll("[data-sv-tab]").forEach(function(b){b.addEventListener("click",function(){var t=b.dataset.svTab;
+    dlg.querySelectorAll("[data-sv-tab]").forEach(function(x){x.classList.toggle("ghost",x!==b);x.setAttribute("aria-selected",x===b)});
+    dlg.querySelectorAll("[data-sv-pane]").forEach(function(p){p.hidden=p.dataset.svPane!==t});
+    if(t==="sheet"&&!loaded){loaded=true;var el=dlg.querySelector(".sv-book");
+      Promise.resolve().then(loadBytes).then(function(b){svRenderBook(b,fileName,el)}).catch(function(e){el.textContent=e&&e.code==="not_ready"?"This file isn't available yet. Please check again later.":"Couldn't load the original file."})}})});
+}
+
+function viewSheet(path){
+  var specs=S.specs.filter(function(s){return s.file_path===path});if(!specs.length)return;
+  var latest=specs.slice().sort(function(a,b){return (+b.version||0)-(+a.version||0)||String(b.created_at).localeCompare(String(a.created_at))})[0];
+  var rows=specs.filter(function(s){return s.version===latest.version}).map(function(s){var it=S.items.find(function(i){return i.id===s.item_id}),r=(s.data&&s.data.row)||{};
+    return {sku:it?it.sku:(r.sku||""),r:r,note:isDisc(it)?'<span class="tag off" style="font-family:var(--font)">Discontinued</span>':''}});
+  rows.sort(function(a,b){return String(a.sku).localeCompare(String(b.sku))});
+  var iss=uniq(specs.reduce(function(a,s){return a.concat(specIssues(s))},[]));
+  openDialog("Spec sheet",(iss.length?'<div class="small" style="color:var(--danger);margin-bottom:8px"><strong>Missing or flagged:</strong> '+esc(iss.join("; "))+'</div>':'')+
+    specViewHtml({fileName:latest.file_name,version:latest.version,shared:latest.supplier?knownName(latest.supplier):"",sheet:(latest.data&&latest.data.sheet)||{},rows:rows})+
+    '<p style="margin:12px 0 0"><button class="btn small" type="button" data-dl-file="'+esc(path)+'" data-dl-name="'+esc(latest.file_name)+'">Download the original file</button></p>',null);
+  var dlg=$("#dlg");dlg.classList.add("wide");
+  svBind(dlg,latest.file_name,function(){return store.blob(path).then(readBuf)});
+}
 function specIssues(sp){return sp&&Array.isArray(sp.issues)?sp.issues:[]}
 function specRowData(sp){return sp&&sp.data&&sp.data.row?sp.data.row:null}
 function guessFamily(fileName,rows){
@@ -2056,6 +2143,7 @@ document.addEventListener("click",function(ev){
   var b=ev.target.closest("button,tr[data-line]");if(!b)return;var d=b.dataset;
   var o=ui.view==="order"?S.orders.find(function(x){return x.id===ui.orderId}):null;
   if(d.line&&o)return editLine(o,d.line);
+  if(d.viewSheet)return viewSheet(d.viewSheet);
   if(d.openFile)return openFile(d.openFile);
   if(d.dlFile)return store.blob(d.dlFile).then(function(b){downloadBlob(b,d.dlName||"spec sheet")}).catch(function(){toast("Couldn't download the file.")});
   if(d.delFile)return deleteFile(d.delFile);
