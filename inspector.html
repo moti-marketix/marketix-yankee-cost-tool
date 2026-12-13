@@ -170,7 +170,7 @@ tr.click{cursor:pointer}
     <ul id="navList"></ul>
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
-      <span class="small" style="opacity:.7">View only · Version 13 Dec, 22:30</span>
+      <span class="small" style="opacity:.7">View only · Version 13 Dec, 23:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -233,7 +233,7 @@ async function fetchBlob(id){var d=await sb.rpc("sc_insp_blob",{p:PIN,fid_:id}).
 function qcLines(o){var mk=(markets(o)[0]||"US").toUpperCase();
   return orderLines(o.id).map(function(l){var cands=S.catalog.filter(function(c){return normSku(c.sku)===normSku(l.sku)}),c=cands.find(function(x){return x.market===mk})||cands[0],it=itemBySku(l.sku),sp=lineSpec(l),r=rowData(sp);
     var units=num(r.units)||(it&&+it.master_qty)||null,q=+l.qty||0;
-    return {sku:l.sku,barcode:l.fnsku||(c&&(c.fnsku||c.barcode))||(it&&(it.fnsku||it.barcode))||r.fnsku||"",name:(c&&c.product)||l.description||(it&&it.description)||"",qty:q,cartons:units?Math.ceil(q/units):null,family:(c&&c.family)||"Not in catalog",_l:l,_sp:sp}})}
+    return {sku:l.sku,barcode:l.fnsku||(c&&(c.fnsku||c.barcode))||(it&&(it.fnsku||it.barcode))||r.fnsku||"",name:(c&&c.product)||l.description||(it&&it.description)||"",qty:q,cartons:units?Math.ceil(q/units):null,family:it&&(it.family||"").trim()?it.family.trim():(c&&c.family)||"No category",_l:l,_sp:sp}})}
 function qcFolderOf(fam){return S.qc.find(function(f){return (f.families||[]).indexOf(fam)>=0})||null}
 async function downloadQc(o){
   if(!window.JSZip){toast("The ZIP library didn't load. Refresh and try again.",4000);return}
@@ -278,7 +278,7 @@ function viewOrders(){
   var list=S.orders.filter(function(o){return !q||[o.po_number,o.title,o.supplier,o.brand,o.markets].concat(orderLines(o.id).map(function(l){return l.sku})).join(" ").toLowerCase().indexOf(q)>=0});
   h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="oq" value="'+esc(ui.q)+'" placeholder="PO, factory or SKU"></label></div>';
   if(!list.length)return h+'<div class="panel empty">'+(S.orders.length?'No orders match.':'No orders to inspect right now.')+'</div>';
-  return h+'<div class="tablewrap"><table><thead><tr><th>PO</th><th>Factory</th><th>Markets</th><th>Ship by</th><th class="num">Pcs</th><th>Product families</th><th>Status</th></tr></thead><tbody>'+list.map(function(o){
+  return h+'<div class="tablewrap"><table><thead><tr><th>PO</th><th>Factory</th><th>Markets</th><th>Ship by</th><th class="num">Pcs</th><th>Categories</th><th>Status</th></tr></thead><tbody>'+list.map(function(o){
     var fams=uniq(qcLines(o).map(function(x){return x.family})),miss=fams.filter(function(f){return !qcFolderOf(f)}).length;
     return '<tr class="click" data-open="'+o.id+'" tabindex="0"><td><strong>'+esc(o.po_number||"")+'</strong><div class="small muted">'+esc(o.brand||"")+(o.title?' · '+esc(o.title):'')+'</div></td><td class="small">'+esc(o.supplier||"")+'</td><td>'+esc(o.markets||"")+'</td><td>'+dateLabel(o.due_date)+'</td><td class="num">'+qty(orderPcs(o))+'</td>'+
       '<td class="small">'+esc(fams.join(", "))+(miss?' <span class="tag warn">'+miss+' without QC folder</span>':'')+'</td><td>'+statusTag(o.status)+'</td></tr>'}).join("")+'</tbody></table></div>';
@@ -290,10 +290,10 @@ function viewOrder(o){
     '<div class="toolbar" style="margin:0"><button class="btn" type="button" data-qc="'+o.id+'">Download QC folder</button></div></div>';
   h+='<div class="cards"><div class="card"><div class="k">Status</div><div class="v" style="font-size:18px">'+esc(statusLabel(o.status))+'</div></div><div class="card"><div class="k">Ship by</div><div class="v" style="font-size:18px">'+(dateLabel(o.due_date)||"–")+'</div></div>'+
     '<div class="card"><div class="k">Pieces</div><div class="v" style="font-size:18px">'+qty(orderPcs(o))+'</div><div class="s">'+plural(L.length,"SKU")+'</div></div><div class="card"><div class="k">Cartons</div><div class="v" style="font-size:18px">'+qty(L.reduce(function(s,x){return s+(x.cartons||0)},0))+'</div></div></div>';
-  h+='<section class="panel"><h2>QC folders</h2><table><thead><tr><th>Product family</th><th>QC folder</th><th>Files</th></tr></thead><tbody>'+fams.map(function(f){var fo=qcFolderOf(f);
+  h+='<section class="panel"><h2>QC folders</h2><table><thead><tr><th>Category</th><th>QC folder</th><th>Files</th></tr></thead><tbody>'+fams.map(function(f){var fo=qcFolderOf(f);
     return '<tr><td>'+esc(f)+'</td><td>'+(fo?'<span class="tag ok">Ready</span> '+esc(fo.name):'<span class="tag warn">Not available yet</span>')+'</td><td class="small">'+(fo?esc((fo.files||[]).map(function(x){return x.name}).join(", ")):'Spec sheets only')+'</td></tr>'}).join("")+'</tbody></table>'+
     '<p class="small muted" style="margin:8px 0 0">The inspection report (IR Master) in the download already has the PO number, factory, SKUs, barcodes, order quantities and cartons filled in.</p></section>';
-  h+='<section class="panel"><h2>Order lines</h2><div class="tablewrap"><table><thead><tr><th>SKU</th><th>Product</th><th>Barcode / FNSKU</th><th>Family</th><th class="num">Qty</th><th class="num">Cartons</th><th>Spec sheet</th></tr></thead><tbody>'+L.map(function(x){
+  h+='<section class="panel"><h2>Order lines</h2><div class="tablewrap"><table><thead><tr><th>SKU</th><th>Product</th><th>Barcode / FNSKU</th><th>Category</th><th class="num">Qty</th><th class="num">Cartons</th><th>Spec sheet</th></tr></thead><tbody>'+L.map(function(x){
     return '<tr><td class="mono">'+esc(x.sku)+'</td><td>'+esc(x.name)+'</td><td class="mono small">'+esc(x.barcode)+'</td><td class="small">'+esc(x.family)+'</td><td class="num">'+qty(x.qty)+'</td><td class="num">'+(x.cartons!=null?qty(x.cartons):'–')+'</td>'+
       '<td>'+(x._sp?'<button class="iconbtn" type="button" data-spec-view="'+esc(x._sp.file_id)+'">View</button><button class="iconbtn" type="button" data-spec-dl="'+esc(x._sp.file_id)+'">Download</button>':'<span class="muted small">None</span>')+'</td></tr>'}).join("")+'</tbody></table></div></section>';
   return h;
