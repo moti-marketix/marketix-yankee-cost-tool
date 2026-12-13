@@ -166,7 +166,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="inspector-access">Inspector access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 13 Dec, 23:00</span>
+      <span class="small" style="opacity:.7">Version 13 Dec, 23:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -2071,8 +2071,10 @@ function qcSuggest(name,fams){var ws=qcWords(name);if(!ws.length)return [];
   var cnt={};fams.forEach(function(f){uniqQc(qcWords(f)).forEach(function(w){cnt[w]=(cnt[w]||0)+1})});
   var hits=fams.filter(function(f){var fw=qcWords(f);return fw.length&&(ws.every(function(w){return fw.indexOf(w)>=0})||fw.every(function(w){return ws.indexOf(w)>=0}))});
   /* prefer names matched on a word only they have ("sapphire") over generic ones ("pool", "cover") */
-  var score=function(f){return qcWords(f).filter(function(w){return ws.indexOf(w)>=0&&cnt[w]===1}).length},best=Math.max.apply(null,hits.map(score).concat(0));
-  return best?hits.filter(function(f){return score(f)===best}):hits}
+  /* rarer shared words count more; category words missing from the folder name ("eu") count against */
+  var score=function(f){var fw=uniqQc(qcWords(f));return fw.reduce(function(t,w){return t+(ws.indexOf(w)>=0?1/cnt[w]:-0.5)},0)};
+  if(!hits.length)return [];var best=Math.max.apply(null,hits.map(score));
+  return hits.filter(function(f){return Math.abs(score(f)-best)<1e-9})}
 function qcCleanName(n){return String(n||"").replace(/\.zip$/i,"").replace(/\bQC\s*folder\b/ig,"").replace(/\s+/g," ").trim()}
 function qcIsIr(name){return /\.xlsx$/i.test(name||"")&&/\b(ir|inspection)\b|master/i.test(name||"")}
 /* Adds the QC folders for an order to a ZIP folder.
