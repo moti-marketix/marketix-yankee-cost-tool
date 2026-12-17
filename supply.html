@@ -166,7 +166,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="inspector-access">Inspector access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 17 Dec, 17:00</span>
+      <span class="small" style="opacity:.7">Version 17 Dec, 17:15</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -551,7 +551,7 @@ function viewItems(){
   var fams=uniq(S.items.concat(catalogOnlyItems()).filter(function(i){return !ui.brand||i.brand===ui.brand}).map(famOf)).sort();
   if(ui.family&&fams.indexOf(ui.family)<0)ui.family="";
   var h='<div class="head"><div><h1>Item library</h1><p class="lede">Every catalog SKU with its spec sheet, grouped by brand and catalog family. Families and product names come from the Catalog. Orders pull the right sheet from here by SKU.</p></div><div class="toolbar" style="margin:0"><label class="btn ghost" style="cursor:pointer">Bulk upload spec sheets<input type="file" id="bulkSpecs" multiple hidden accept=".pdf,.xlsx,.xlsm,.xls,.csv,.doc,.docx,.png,.jpg,.jpeg,.zip"></label><button class="btn ghost" type="button" data-act="lib-check">Check against catalog</button><button class="btn" type="button" data-act="add-item">Add item</button></div></div>';
-  h+='<p class="small muted" style="margin-top:-10px">Bulk upload takes many files or a whole ZIP (e.g. a Google Drive folder download). SKUs are read from inside Excel sheets or from file names, and subfolder names become the family. A sheet for an item that already has one is saved as a new version.</p>';
+  h+='<p class="small muted" style="margin:0 0 12px">Bulk upload takes many files or a whole ZIP (e.g. a Google Drive folder download). SKUs are read from inside the sheets or from file names and matched to the catalog. A sheet for an item that already has one is saved as a new version.</p>';
   var list=libraryList(),withSpec=list.filter(function(i){return libSpec(i)}).length,sups=knownSuppliers();
   h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="itemQ" value="'+esc(ui.itemQuery)+'" placeholder="SKU, description, family"></label>'+
      '<label class="field">Brand<select id="fBrand2"><option value="">All brands</option>'+BRANDS.map(function(b){return '<option'+(ui.brand===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label>'+
