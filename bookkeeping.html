@@ -189,7 +189,7 @@ tr.sub td{font-size:13.5px}
 /* ---------- state ---------- */
 var S = { suppliers:[], expenses:[], forecasts:[], pis:[], settings:{currency:"USD",localCurrency:"ILS"}, ready:{s:false,e:false,c:false,f:false}, canWrite:true, mode:"pending" };
 var YEAR = "2027"; // the year this ledger is built for
-var ui = { trOpen:{}, view:"summary", fSupplier:"", fMonth:"", fQuery:"", supYear:YEAR, monYear:YEAR, fcYear:YEAR, fcShow:"open", fcSel:{} };
+var ui = { trOpen:{}, view:"summary", fSupplier:"", fMonth:"", fQuery:"", supYear:YEAR, monYear:YEAR, fcYear:YEAR, fcShow:"all", fcSel:{} };
 var store = null;
 
 /* ---------- helpers ---------- */
@@ -734,23 +734,26 @@ function viewForecast(){
       '<button class="btn" type="submit">Add forecast</button></div></form>';
   }
   h+='<div class="toolbar">'+yearSelect("fcYear",ui.fcYear,true)+
-     '<label class="field">Show<select id="fcShow"><option value="open"'+(ui.fcShow==="open"?' selected':'')+'>Open only</option><option value="all"'+(ui.fcShow==="all"?' selected':'')+'>Open and paid</option></select></label></div>';
+     '<label class="field">Show<select id="fcShow"><option value="all"'+(ui.fcShow==="all"?' selected':'')+'>Open and paid</option><option value="open"'+(ui.fcShow==="open"?' selected':'')+'>Open only</option></select></label></div>';
   var yr=inYear(ui.fcYear);
   var list=S.forecasts.filter(function(f){return yr(lmF(f))&&(ui.fcShow==="all"||f.status!=="paid")}).sort(function(a,b){return a.month.localeCompare(b.month)||fcName(a.supplierId).localeCompare(fcName(b.supplierId))});
   if(!list.length)return h+'<div class="panel">'+emptyBlock(ui.fcShow==="all"?"No forecasts for this period.":"No open forecasts for this period.")+'</div>';
-  var openTot=0,openN=0;
+  var openTot=0,openN=0,fcTot=0,paidTot=0,paidN=0,diffTot=0;
   var selF=S.forecasts.filter(function(f){return ui.fcSel[f.id]&&f.status!=="paid"});
   if(S.canWrite)h+='<div class="toolbar" style="min-height:34px">'+(selF.length?'<span class="small"><strong>'+plural(selF.length,"line")+' selected</strong>, '+money(round2(selF.reduce(function(s,f){return s+(+f.amount||0)},0)))+'</span><button class="btn small" type="button" data-act="pay-combined">Pay together with one payment</button><button class="iconbtn" type="button" data-act="clear-fcsel">Clear</button>':'<span class="small muted">Paying several POs with one transfer? Tick them, then "Pay together".</span>')+'</div>';
-  h+='<div class="tablewrap"><table><thead><tr>'+(S.canWrite?'<th style="width:28px"></th>':'')+'<th>Month</th><th>Supplier</th><th>Source</th><th class="num">Forecast</th><th>Status</th><th class="num">Paid</th><th class="num">Difference</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
+  h+='<div class="tablewrap"><table><thead><tr>'+(S.canWrite?'<th style="width:28px"></th>':'')+'<th>Month</th><th>Supplier</th><th>Source</th><th class="num">Forecast</th><th>Status</th><th class="num">Paid</th><th class="num">Open</th><th class="num">Difference</th>'+(S.canWrite?'<th></th>':'')+'</tr></thead><tbody>'+
     list.map(function(f){var paid=f.status==="paid",e=paid?S.expenses.find(function(x){return x.id===f.expenseId}):null;
       if(!paid){openTot+=+f.amount||0;openN++}
       var diff=e?round2(e.amount-(+f.amount||0)):null;
+      fcTot+=+f.amount||0;if(e){paidTot+=+e.amount||0;paidN++;diffTot+=diff||0}
       var acts=!S.canWrite?'':paid?'<td></td>':'<td class="actions"><button class="btn small" type="button" data-pay-fc="'+esc(f.id)+'">Paid</button><button class="iconbtn" type="button" data-edit-fc="'+esc(f.id)+'">Edit</button><button class="iconbtn del" type="button" data-del-fc="'+esc(f.id)+'">Delete</button></td>';
       return '<tr>'+(S.canWrite?'<td>'+(paid?'':'<input type="checkbox" data-fcsel="'+esc(f.id)+'"'+(ui.fcSel[f.id]?' checked':'')+' aria-label="Select">')+'</td>':'')+'<td style="white-space:nowrap">'+esc(monthLabel(f.month))+(f.status!=="paid"?earlyTag(f.month+"-01",false):"")+'</td><td>'+esc(fcName(f.supplierId))+'</td><td>'+fcSource(f)+'</td><td class="num fcval">'+money(f.amount)+'</td>'+
         '<td>'+(paid?'<span class="tag paid">Paid'+(e?' '+esc(dateLabel(e.date)):'')+'</span>':'<span class="tag due">Open</span>')+'</td>'+
         '<td class="num">'+(e?money(e.amount):'<span class="muted">–</span>')+'</td>'+
+        '<td class="num">'+(paid?'<span class="muted">–</span>':money(f.amount))+'</td>'+
         '<td class="num">'+(diff===null||diff===0?'':(diff>0?'+':'')+money(diff))+'</td>'+acts+'</tr>'}).join("")+
-    '<tr class="sum"><td colspan="'+(S.canWrite?4:3)+'">Still open ('+plural(openN,"forecast")+')</td><td class="num"><span>'+money(round2(openTot))+'</span></td><td colspan="'+(S.canWrite?4:3)+'"></td></tr></tbody></table></div>';
+    '<tr class="sum"><td colspan="'+(S.canWrite?4:3)+'">Total ('+plural(list.length,"forecast")+': '+paidN+' paid, '+openN+' open)</td><td class="num">'+money(round2(fcTot))+'</td><td></td>'+
+      '<td class="num">'+money(round2(paidTot))+'</td><td class="num">'+money(round2(openTot))+'</td><td class="num">'+(round2(diffTot)?(diffTot>0?'+':'')+money(round2(diffTot)):'')+'</td>'+(S.canWrite?'<td></td>':'')+'</tr></tbody></table></div>';
   return h;
 }
 
