@@ -166,7 +166,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="inspector-access">Inspector access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 17 Dec, 11:15</span>
+      <span class="small" style="opacity:.7">Version 17 Dec, 15:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -535,7 +535,7 @@ function viewItems(){
   ui.sel=ui.sel||{};
   var fams=uniq(S.items.filter(function(i){return !ui.brand||i.brand===ui.brand}).map(famOf)).sort();
   if(ui.family&&fams.indexOf(ui.family)<0)ui.family="";
-  var h='<div class="head"><div><h1>Item library</h1><p class="lede">Every SKU with its spec sheet, grouped by brand and product family. Orders pull the right sheet from here by SKU.</p></div><div class="toolbar" style="margin:0"><label class="btn ghost" style="cursor:pointer">Bulk upload spec sheets<input type="file" id="bulkSpecs" multiple hidden accept=".pdf,.xlsx,.xlsm,.xls,.csv,.doc,.docx,.png,.jpg,.jpeg,.zip"></label><button class="btn" type="button" data-act="add-item">Add item</button></div></div>';
+  var h='<div class="head"><div><h1>Item library</h1><p class="lede">Every SKU with its spec sheet, grouped by brand and product family. Orders pull the right sheet from here by SKU.</p></div><div class="toolbar" style="margin:0"><label class="btn ghost" style="cursor:pointer">Bulk upload spec sheets<input type="file" id="bulkSpecs" multiple hidden accept=".pdf,.xlsx,.xlsm,.xls,.csv,.doc,.docx,.png,.jpg,.jpeg,.zip"></label><button class="btn ghost" type="button" data-act="lib-check">Check against catalog</button><button class="btn" type="button" data-act="add-item">Add item</button></div></div>';
   h+='<p class="small muted" style="margin-top:-10px">Bulk upload takes many files or a whole ZIP (e.g. a Google Drive folder download). SKUs are read from inside Excel sheets or from file names, and subfolder names become the family. A sheet for an item that already has one is saved as a new version.</p>';
   var list=libraryList(),withSpec=list.filter(function(i){return libSpec(i)}).length,sups=knownSuppliers();
   h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="itemQ" value="'+esc(ui.itemQuery)+'" placeholder="SKU, description, family"></label>'+
@@ -562,7 +562,7 @@ function viewItems(){
           var head='<tr class="bucket" data-toggle="'+esc(b.key)+'"><td></td><td colspan="3" style="padding-left:30px"><span class="caret">'+(open?'▾':'▸')+'</span> '+
             (sp?'<strong>'+esc(sp.file_name)+'</strong> <span class="tag ok">v'+sp.version+'</span> '+supTag(sp.supplier)+(sheetIssues(sp).length?' <button class="tag warn" type="button" style="border:0;cursor:pointer" data-gaps-file="'+esc(sp.file_path)+'" title="See what\'s missing">Sheet: '+sheetIssues(sp).length+' missing</button>':'')+' <span class="small muted">'+dateLabel(sp.created_at)+', '+plural(b.items.length,"item")+'</span>'
                :'<strong>No spec sheet yet</strong> <span class="tag warn">'+plural(b.items.length,"item")+'</span>')+'</td>'+
-            '<td colspan="2" class="actions">'+(sp?(specIssues(sp).length||S.specs.some(function(s){return s.file_path===sp.file_path&&rowIssues(s).length})?'<button class="iconbtn" type="button" data-gaps-file="'+esc(sp.file_path)+'">What\'s missing</button>':'')+'<button class="iconbtn" type="button" data-view-sheet="'+esc(sp.file_path)+'">View</button><button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'">Open</button><button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button><button class="iconbtn" type="button" data-update-sheet="'+esc(sp.file_path)+'">Update sheet</button>':'')+'<button class="iconbtn del" type="button" data-del-bucket="'+esc(b.key)+'">Delete</button></td></tr>';
+            '<td colspan="2" class="actions">'+(sp?(specIssues(sp).length||S.specs.some(function(s){return s.file_path===sp.file_path&&rowIssues(s).length})?'<button class="iconbtn" type="button" data-gaps-file="'+esc(sp.file_path)+'">What\'s missing</button>':'')+'<button class="iconbtn" type="button" data-view-sheet="'+esc(sp.file_path)+'">View</button><button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'">Open</button><button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button><button class="iconbtn" type="button" data-update-sheet="'+esc(sp.file_path)+'">Update sheet</button><button class="iconbtn" type="button" data-reread-sheet="'+esc(sp.file_path)+'" title="Read the stored file again with the current reader">Read again</button>':'')+'<button class="iconbtn del" type="button" data-del-bucket="'+esc(b.key)+'">Delete</button></td></tr>';
           if(!open)return head;
           return head+b.items.map(function(i){var nv=specsFor(i.id).length;
             return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:58px'+(isDisc(i)?';text-decoration:line-through;color:var(--muted)':'')+'">'+esc(i.sku)+(isDisc(i)?' <span class="tag off" style="font-family:var(--font);text-decoration:none">Discontinued'+(i.replaced_by?', replaced by '+esc(i.replaced_by):'')+'</span>':'')+(itemGaps(i).length?' <button class="tag bad" type="button" style="font-family:var(--font);border:0;cursor:pointer" data-gaps-file="'+esc(libSpec(i).file_path)+'" title="See what\'s missing">'+itemGaps(i).length+' missing</button>':'')+(i.supplier?'<div class="small muted" style="font-family:var(--font)">'+esc(knownName(i.supplier))+'</div>':'')+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td></td>'+
@@ -982,7 +982,7 @@ function viewMaster(){
   var tab=ui.mdTab||"manuals",t=mdTables(),ctx={tables:!!t,man:mdManuals(),bags:mdBags()};
   var h='<div class="head"><div><h1>Master data</h1><p class="lede">Manuals, parts bags and materials as written on the spec sheets, checked against Oded\'s tables.</p></div><div class="toolbar" style="margin:0">'+
     (t?'<span class="small muted">Oded\'s tables: manuals '+esc((t.updated||{}).manuals||"")+', parts bags '+esc((t.updated||{}).bags||"")+'</span>':'<button class="btn" type="button" data-act="md-seed">Load Oded\'s tables</button>')+
-    '<button class="btn ghost" type="button" data-act="md-import">Update a table from Excel</button></div></div>';
+    '<button class="btn ghost" type="button" data-act="md-import">Update a table from Excel</button><button class="btn ghost" type="button" data-act="lib-check">Check against catalog</button></div></div>';
   var items=S.items.filter(function(i){return (ui.mdDisc||!isDisc(i))});
   var types=uniq(items.map(famOf)).sort(),fams=uniq(items.filter(function(i){return !ui.mdType||famOf(i)===ui.mdType}).map(mdCatFam)).sort();
   var q=(ui.mdQ||"").trim().toLowerCase();
@@ -1741,10 +1741,42 @@ function baseSku(s){return normSku(String(s||"").replace(/[_\-\s]*v\d+$/i,""))}
 function isDisc(i){return i&&i.status==="discontinued"}
 function replacementOf(sku){var it=itemBySku(sku);if(!isDisc(it)||!it.replaced_by)return null;var n=itemBySku(it.replaced_by);var guard=0;
   while(n&&isDisc(n)&&n.replaced_by&&guard++<5)n=itemBySku(n.replaced_by);return n&&!isDisc(n)?n:null}
-async function updateSheet(path){
+
+/* ---------- library check: every stored spec sheet read again, and the catalog compared with the library ---------- */
+async function libraryCheck(){
+  var paths=uniq(S.items.filter(function(i){return !isDisc(i)}).map(function(i){var sp=currentSpec(i);return sp&&sp.file_path}));
+  var res=[],fails=[];
+  for(var i=0;i<paths.length;i++){var path=paths[i],links=S.specs.filter(function(s){return s.file_path===path}),name=(links[0]||{}).file_name||path;
+    toast("Reading spec sheet "+(i+1)+" of "+paths.length+"…",60000);
+    if(!/\.(xlsx|xlsm|xls|csv|pdf)$/i.test(name))continue;
+    try{var scan=await scanSpecFile(new File([await store.blob(path)],name));
+      var onSheet=uniq((scan.rows||[]).map(function(r){return r.sku})),linked={};links.forEach(function(s){var it=S.items.find(function(x){return x.id===s.item_id});if(it)linked[normSku(it.sku)]=1});
+      var missing=onSheet.filter(function(k){var it=itemBySku(k);return !linked[normSku(k)]&&!(it&&!isDisc(it)&&currentSpec(it))});
+      var extra=Object.keys(linked).filter(function(k){return !onSheet.some(function(x){return normSku(x)===k})}).map(function(k){var it=S.items.find(function(x){return normSku(x.sku)===k&&!isDisc(x)});return it?it.sku:null}).filter(Boolean);
+      if(missing.length||extra.length)res.push({path:path,name:name,missing:missing,extra:extra})}
+    catch(e){fails.push(name)}}
+  /* catalog SKUs (not discontinued) that have no item with a spec sheet in the library */
+  var gaps={};S.catalog.forEach(function(c){if(!c.sku||/^d/i.test(c.status||"")||c.discontinued)return;var it=itemBySku(c.sku);if(it&&!isDisc(it)&&currentSpec(it))return;
+    var f=c.family||"No family";(gaps[f]=gaps[f]||{})[catKey(c.sku)]=c.sku});
+  var gapFams=Object.keys(gaps).sort(),gapN=gapFams.reduce(function(t,f){return t+Object.keys(gaps[f]).length},0);
+  var body=(res.length?'<h3 style="margin:0">Spec sheets with SKUs the library is missing ('+res.length+')</h3><p class="small muted" style="margin:0">Read again with the current reader. <strong>Read again</strong> shows what changes before anything is saved.</p>'+
+      '<div class="tablewrap" style="max-height:38vh;overflow:auto"><table><thead><tr><th>Spec sheet</th><th>On the sheet, not in the library</th><th>In the library, not on the sheet</th><th></th></tr></thead><tbody>'+res.map(function(r){
+        return '<tr><td class="small"><strong>'+esc(r.name)+'</strong></td><td class="mono small">'+esc(r.missing.join(", ")||"–")+'</td><td class="mono small">'+esc(r.extra.join(", ")||"–")+'</td><td class="actions"><button class="btn small" type="button" data-reread="'+esc(r.path)+'">Read again</button></td></tr>'}).join("")+'</tbody></table></div>'
+      :'<p style="margin:0"><span class="tag ok">OK</span> Every spec sheet matches the library.</p>')+
+    (fails.length?'<p class="small" style="margin:0;color:var(--warn)">Couldn\'t read: '+esc(fails.join(", "))+'</p>':'')+
+    '<h3 style="margin:8px 0 0">In the catalog, no spec sheet in the library ('+gapN+')</h3>'+(gapN?'<p class="small muted" style="margin:0">These SKUs need a spec sheet: upload it in the Item library, or use <strong>Read again</strong> above if they\'re on a sheet already.</p>'+
+      '<div class="tablewrap" style="max-height:30vh;overflow:auto"><table><tbody>'+gapFams.map(function(f){var ks=Object.keys(gaps[f]).map(function(k){return gaps[f][k]}).sort();
+        return '<tr><td style="width:34%"><strong>'+esc(f)+'</strong> <span class="small muted">'+ks.length+'</span></td><td class="mono small">'+esc(ks.join(", "))+'</td></tr>'}).join("")+'</tbody></table></div>':'<p style="margin:0"><span class="tag ok">OK</span> Every catalog SKU has a spec sheet.</p>');
+  toast("Check finished",2000);
+  await openDialog("Library check",body,null,false,function(form){form.querySelectorAll("[data-reread]").forEach(function(b){b.addEventListener("click",function(){$("#dlg").close();
+    updateSheet(b.dataset.reread,true).then(function(){toast("Done. Run the check again to see what's left.",4000)}).catch(function(e){console.error(e);toast("Couldn't read the sheet: "+(e.message||e),6000)})})})});
+  var d=$("#dlg");if(d)d.classList.add("wide");
+}
+async function updateSheet(path,reread){
   var links=S.specs.filter(function(s){return s.file_path===path});if(!links.length)return;
   var sp0=links[0],oldItems=uniq(links.map(function(s){return s.item_id})).map(function(id){return S.items.find(function(i){return i.id===id})}).filter(function(i){return i&&!isDisc(i)});
-  var f=await pickFile(".xlsx,.xlsm,.xls,.csv,.pdf");if(!f)return;
+  /* reread: read the stored file again with the current reader (no new upload needed) */
+  var f=reread?new File([await store.blob(path)],sp0.file_name||"spec sheet.xlsx"):await pickFile(".xlsx,.xlsm,.xls,.csv,.pdf");if(!f)return;
   toast("Reading "+f.name+"…",20000);var scan=await scanSpecFile(f);
   var rows=scan.rows||[],spec=scan.spec;
   if(!rows.length){await openDialog("No SKUs found",'<p style="margin:0">No SKU table was found in '+esc(f.name)+'. Use a spec sheet in the usual template.</p>',null);return}
@@ -1757,7 +1789,7 @@ async function updateSheet(path){
   });
   var leftover=oldItems.filter(function(i){return !usedOld[i.id]});
   var tmpl=oldItems[0]||{},sup=spec&&spec.sheet.factory.name?supplierFromFactory(spec.sheet.factory.name):(sp0.supplier||"");
-  var body='<p class="small muted" style="margin:0">'+esc(sp0.file_name)+' (v'+sp0.version+') will be replaced by '+esc(f.name)+'. Check what happens to each SKU, then approve.</p>'+
+  var body='<p class="small muted" style="margin:0">'+(reread?esc(sp0.file_name)+' is read again with the current reader. Check what happens to each SKU, then approve.':esc(sp0.file_name)+' (v'+sp0.version+') will be replaced by '+esc(f.name)+'. Check what happens to each SKU, then approve.')+'</p>'+
     '<div class="tablewrap" style="max-height:300px;overflow:auto"><table><thead><tr><th></th><th>In the new sheet</th><th>What happens</th><th>Details</th></tr></thead><tbody>'+
     plan.map(function(p,i){var iss=p.r.specRow?p.r.specRow.issues:[];
       return '<tr><td><input type="checkbox" name="row_'+i+'" checked></td><td class="mono" style="white-space:nowrap">'+esc(p.r.sku)+'</td><td class="small">'+
@@ -1768,7 +1800,7 @@ async function updateSheet(path){
     '<div class="toolbar" style="margin:0"><label class="field">Supplier<input name="sup" list="supLU" value="'+esc(knownName(sup))+'" style="width:170px"></label><datalist id="supLU">'+supOptions()+'</datalist>'+
     '<label class="field grow">Family<input name="family" value="'+esc(tmpl.family||"")+'"></label><label class="field">Brand<select name="brand">'+BRANDS.map(function(b){return '<option'+(tmpl.brand===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label></div>'+
     '<p class="small muted" style="margin:0">Discontinued SKUs keep their old sheet for history and for orders already made with them. They are hidden in the library unless you show them, and orders using them get an "Update SKUs" button.</p>';
-  var fd=await openDialog("Update spec sheet",body,"Approve and update");if(!fd)return;
+  var fd=await openDialog(reread?"Read the sheet again":"Update spec sheet",body,"Approve and update");if(!fd)return;
   var supV=fv(fd,"sup")?knownName(fv(fd,"sup")):"",fam=fv(fd,"family")||tmpl.family||null,brand=fv(fd,"brand")||tmpl.brand||"Yankee",now=new Date().toISOString();
   var chosen=plan.filter(function(p,i){return fd.get("row_"+i)}),disc=leftover.filter(function(i,k){return fd.get("disc_"+k)});
   toast("Updating…",30000);
@@ -2383,6 +2415,7 @@ document.addEventListener("click",function(ev){
   var cd=ev.target.closest("[data-cat-del]");if(cd){deleteCatalog(cd.dataset.catDel);return}
   var ca=ev.target.closest("[data-cat-addsku]");if(ca){var it=S.items.find(function(x){return x.id===ca.dataset.catAddsku});if(it)editCatalog(null,{sku:it.sku,product:it.description,family:it.family,brand:it.brand||"Yankee",fnsku:it.fnsku,asin:it.asin});return}
   var dfm=ev.target.closest("[data-del-family]");if(dfm){var fk=dfm.dataset.delFamily;deleteItems(familyItems(fk).map(function(i){return i.id}),'family "'+fk.split("||")[1]+'"');return}
+  var rrs=ev.target.closest("[data-reread-sheet]");if(rrs){updateSheet(rrs.dataset.rereadSheet,true).catch(function(e){console.error(e);toast("Couldn't read the sheet: "+(e.message||e),6000)});return}
   var ush=ev.target.closest("[data-update-sheet]");if(ush){updateSheet(ush.dataset.updateSheet).catch(function(e){console.error(e);openDialog("Update stopped",'<p style="margin:0">'+esc(e&&e.message||String(e))+'</p>',null)});return}
   var dbk=ev.target.closest("[data-del-bucket]");if(dbk){var bk=dbk.dataset.delBucket,bp=bk.split("||").slice(2).join("||"),bs=S.specs.find(function(s){return s.file_path===bp});
     deleteItems(bucketItems(bk).map(function(i){return i.id}),bs?'"'+bs.file_name+'"':"items without a spec sheet");return}
@@ -2404,6 +2437,7 @@ document.addEventListener("click",function(ev){
     case "settings":return editSettings();
     case "factory-access":return factoryAccess();
     case "inspector-access":return inspectorAccess();
+    case "lib-check":return libraryCheck().catch(function(e){console.error(e);toast("The check stopped: "+(e.message||e),6000)});
     case "qc-expand":ui.qcOpen={};qcCategories().forEach(function(c){ui.qcOpen[c]=true});return render();
     case "qc-collapse":ui.qcOpen={};return render();
     case "qc-bulk":return qcBulk().catch(function(e){console.error(e);toast("Couldn't upload: "+(e.message||e),6000)});
