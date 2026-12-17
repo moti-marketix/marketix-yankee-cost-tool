@@ -170,7 +170,7 @@ tr.click{cursor:pointer}
     <ul id="navList"></ul>
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
-      <span class="small" style="opacity:.7">View only · Version 17 Dec, 15:30</span>
+      <span class="small" style="opacity:.7">View only · Version 17 Dec, 17:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -227,7 +227,9 @@ function specsOf(itemId){return S.specs.filter(function(s){return s.item_id===it
 function currentSpec(it){return it?specsOf(it.id)[0]||null:null}
 function lineSpec(l){if(l.spec_id){var s=S.specs.find(function(x){return x.id===l.spec_id});if(s)return s}return currentSpec(itemBySku(l.sku))}
 function fnskuOf(sku,fallback){if(fallback)return fallback;var it=itemBySku(sku);if(it&&it.fnsku)return it.fnsku;var c=catBySku(sku).find(function(x){return x.fnsku});return c?c.fnsku:""}
-function famOf(i){return (i.family||"").trim()||"Other products"}
+/* families and names come from the catalog (US first, then CA, then EU), the same as in Elight's tool */
+function catOf(i){if(!i||!i.sku)return null;var k=normSku(i.sku),o={US:0,CA:1,EU:2},best=null;S.catalog.forEach(function(c){if(normSku(c.sku)!==k)return;if(!best||((o[c.market]!=null?o[c.market]:9)<(o[best.market]!=null?o[best.market]:9)&&(c.family||!best.family))||(!best.family&&c.family))best=c});return best}
+function famOf(i){var c=catOf(i);return c&&(c.family||"").trim()?c.family.trim():"Not in catalog"}
 function rowData(sp){return sp&&sp.data&&sp.data.row?sp.data.row:{}}
 function sheetData(sp){return sp&&sp.data&&sp.data.sheet?sp.data.sheet:{}}
 function openDialog(title,body){

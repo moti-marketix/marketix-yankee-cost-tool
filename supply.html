@@ -166,7 +166,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="inspector-access">Inspector access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 17 Dec, 15:30</span>
+      <span class="small" style="opacity:.7">Version 17 Dec, 17:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -518,24 +518,39 @@ function bindOrder(o){
 }
 
 /* ---------- item library ---------- */
-function famOf(i){return (i.family||"").trim()||"No family"}
+/* The catalog is the single source for families and product names: an item's family is its catalog family
+   (US first, then CA, then EU), and anything not in the catalog shows as "Not in catalog". */
+var CAT_MO={US:0,CA:1,EU:2};
+function catIndex(){if(catIndex._c===S.catalog)return catIndex._m;var m={};
+  S.catalog.forEach(function(c){var k=catKey(c.sku);if(!k)return;var cur=m[k],r=CAT_MO[c.market]!=null?CAT_MO[c.market]:9;
+    if(!cur||(!cur.family&&c.family)||(r<cur._r&&(c.family||!cur.family)))m[k]=Object.assign({_r:r},c)});
+  catIndex._c=S.catalog;catIndex._m=m;return m}
+function catOf(i){return i&&i.sku?catIndex()[catKey(i.sku)]||null:null}
+function famOf(i){var c=catOf(i);return c&&(c.family||"").trim()?c.family.trim():"Not in catalog"}
+function prodName(i){var c=catOf(i);return (c&&c.product)||i.description||""}
+/* catalog SKUs that have no item in the library yet: shown in the library as "No spec sheet" rows */
+function catalogOnlyItems(){if(catalogOnlyItems._c===S.catalog&&catalogOnlyItems._i===S.items)return catalogOnlyItems._v;
+  var have={};S.items.forEach(function(i){have[catKey(i.sku)]=1});var idx=catIndex(),out=[];
+  Object.keys(idx).forEach(function(k){var c=idx[k];if(have[k]||/^d/i.test(c.status||""))return;
+    out.push({id:"cat:"+k,sku:c.sku,description:c.product||"",brand:c.brand||"Yankee",fnsku:c.fnsku||null,asin:c.asin||null,barcode:c.barcode||null,status:"active",_virtual:true})});
+  catalogOnlyItems._c=S.catalog;catalogOnlyItems._i=S.items;catalogOnlyItems._v=out;return out}
 function brandOf(i){return (i.brand||"").trim()||"No brand"}
 function libSpec(i){return ui.supplier?currentSpec(i,ui.supplier):currentSpec(i)}
 function libSpecs(i){if(ui.supplier){var s=currentSpec(i,ui.supplier);return s?[s]:[]}return specPerSupplier(i.id)}
 function libraryList(){
   var q=ui.itemQuery.trim().toLowerCase();
-  return S.items.filter(function(i){return (ui.showDisc||!isDisc(i))&&(!ui.libGaps||itemGaps(i).length)&&(!ui.brand||i.brand===ui.brand)&&(!ui.family||famOf(i)===ui.family)&&(!q||[i.sku,i.description,i.family,i.asin,i.fnsku].join(" ").toLowerCase().indexOf(q)>=0)});
+  return S.items.concat(catalogOnlyItems()).filter(function(i){return (ui.showDisc||!isDisc(i))&&(!ui.libGaps||itemGaps(i).length)&&(!ui.brand||i.brand===ui.brand)&&(!ui.family||famOf(i)===ui.family)&&(!q||[i.sku,i.description,i.family,i.asin,i.fnsku].join(" ").toLowerCase().indexOf(q)>=0)});
 }
 function libraryGroups(list){
   var g={};list.forEach(function(i){var k=brandOf(i)+"||"+famOf(i);(g[k]=g[k]||{brand:brandOf(i),family:famOf(i),items:[]}).items.push(i)});
   return Object.keys(g).map(function(k){var x=g[k];x.items.sort(function(a,b){return String(a.sku).localeCompare(String(b.sku))});return x})
-    .sort(function(a,b){return a.brand.localeCompare(b.brand)||(a.family==="No family")-(b.family==="No family")||a.family.localeCompare(b.family)});
+    .sort(function(a,b){return a.brand.localeCompare(b.brand)||(a.family==="Not in catalog")-(b.family==="Not in catalog")||a.family.localeCompare(b.family)});
 }
 function viewItems(){
   ui.sel=ui.sel||{};
-  var fams=uniq(S.items.filter(function(i){return !ui.brand||i.brand===ui.brand}).map(famOf)).sort();
+  var fams=uniq(S.items.concat(catalogOnlyItems()).filter(function(i){return !ui.brand||i.brand===ui.brand}).map(famOf)).sort();
   if(ui.family&&fams.indexOf(ui.family)<0)ui.family="";
-  var h='<div class="head"><div><h1>Item library</h1><p class="lede">Every SKU with its spec sheet, grouped by brand and product family. Orders pull the right sheet from here by SKU.</p></div><div class="toolbar" style="margin:0"><label class="btn ghost" style="cursor:pointer">Bulk upload spec sheets<input type="file" id="bulkSpecs" multiple hidden accept=".pdf,.xlsx,.xlsm,.xls,.csv,.doc,.docx,.png,.jpg,.jpeg,.zip"></label><button class="btn ghost" type="button" data-act="lib-check">Check against catalog</button><button class="btn" type="button" data-act="add-item">Add item</button></div></div>';
+  var h='<div class="head"><div><h1>Item library</h1><p class="lede">Every catalog SKU with its spec sheet, grouped by brand and catalog family. Families and product names come from the Catalog. Orders pull the right sheet from here by SKU.</p></div><div class="toolbar" style="margin:0"><label class="btn ghost" style="cursor:pointer">Bulk upload spec sheets<input type="file" id="bulkSpecs" multiple hidden accept=".pdf,.xlsx,.xlsm,.xls,.csv,.doc,.docx,.png,.jpg,.jpeg,.zip"></label><button class="btn ghost" type="button" data-act="lib-check">Check against catalog</button><button class="btn" type="button" data-act="add-item">Add item</button></div></div>';
   h+='<p class="small muted" style="margin-top:-10px">Bulk upload takes many files or a whole ZIP (e.g. a Google Drive folder download). SKUs are read from inside Excel sheets or from file names, and subfolder names become the family. A sheet for an item that already has one is saved as a new version.</p>';
   var list=libraryList(),withSpec=list.filter(function(i){return libSpec(i)}).length,sups=knownSuppliers();
   h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="itemQ" value="'+esc(ui.itemQuery)+'" placeholder="SKU, description, family"></label>'+
@@ -565,10 +580,10 @@ function viewItems(){
             '<td colspan="2" class="actions">'+(sp?(specIssues(sp).length||S.specs.some(function(s){return s.file_path===sp.file_path&&rowIssues(s).length})?'<button class="iconbtn" type="button" data-gaps-file="'+esc(sp.file_path)+'">What\'s missing</button>':'')+'<button class="iconbtn" type="button" data-view-sheet="'+esc(sp.file_path)+'">View</button><button class="iconbtn" type="button" data-open-file="'+esc(sp.file_path)+'">Open</button><button class="iconbtn" type="button" data-dl-file="'+esc(sp.file_path)+'" data-dl-name="'+esc(sp.file_name)+'">Download</button><button class="iconbtn" type="button" data-update-sheet="'+esc(sp.file_path)+'">Update sheet</button><button class="iconbtn" type="button" data-reread-sheet="'+esc(sp.file_path)+'" title="Read the stored file again with the current reader">Read again</button>':'')+'<button class="iconbtn del" type="button" data-del-bucket="'+esc(b.key)+'">Delete</button></td></tr>';
           if(!open)return head;
           return head+b.items.map(function(i){var nv=specsFor(i.id).length;
-            return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:58px'+(isDisc(i)?';text-decoration:line-through;color:var(--muted)':'')+'">'+esc(i.sku)+(isDisc(i)?' <span class="tag off" style="font-family:var(--font);text-decoration:none">Discontinued'+(i.replaced_by?', replaced by '+esc(i.replaced_by):'')+'</span>':'')+(itemGaps(i).length?' <button class="tag bad" type="button" style="font-family:var(--font);border:0;cursor:pointer" data-gaps-file="'+esc(libSpec(i).file_path)+'" title="See what\'s missing">'+itemGaps(i).length+' missing</button>':'')+(i.supplier?'<div class="small muted" style="font-family:var(--font)">'+esc(knownName(i.supplier))+'</div>':'')+'</td><td>'+esc(i.description||"")+'</td><td class="small mono">'+esc(i.asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td></td>'+
-              '<td class="actions">'+(nv>1?'<button class="iconbtn" type="button" data-versions="'+i.id+'">'+nv+' versions</button>':'')+'<label class="iconbtn" style="cursor:pointer">Upload<input type="file" hidden data-spec-for="'+i.id+'"></label><button class="iconbtn" type="button" data-edit-item="'+i.id+'">Edit</button><button class="iconbtn del" type="button" data-del-item="'+i.id+'">Delete</button></td></tr>'}).join("");
+            return '<tr class="sub"><td><input type="checkbox" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+' aria-label="Select '+esc(i.sku)+'"></td><td class="mono" style="white-space:nowrap;padding-left:58px'+(isDisc(i)?';text-decoration:line-through;color:var(--muted)':'')+'">'+esc(i.sku)+(isDisc(i)?' <span class="tag off" style="font-family:var(--font);text-decoration:none">Discontinued'+(i.replaced_by?', replaced by '+esc(i.replaced_by):'')+'</span>':'')+(itemGaps(i).length?' <button class="tag bad" type="button" style="font-family:var(--font);border:0;cursor:pointer" data-gaps-file="'+esc(libSpec(i).file_path)+'" title="See what\'s missing">'+itemGaps(i).length+' missing</button>':'')+(i.supplier?'<div class="small muted" style="font-family:var(--font)">'+esc(knownName(i.supplier))+'</div>':'')+'</td><td>'+esc(prodName(i))+'</td><td class="small mono">'+esc(i.asin||(catOf(i)||{}).asin||"")+(i.fnsku?(i.asin?'<br>':'')+esc(i.fnsku):'')+'</td><td></td>'+
+              '<td class="actions">'+(nv>1?'<button class="iconbtn" type="button" data-versions="'+i.id+'">'+nv+' versions</button>':'')+'<label class="iconbtn" style="cursor:pointer">Upload<input type="file" hidden data-spec-for="'+i.id+'"></label>'+(i._virtual?'<span class="small muted">In the catalog</span>':'<button class="iconbtn" type="button" data-edit-item="'+i.id+'">Edit</button><button class="iconbtn del" type="button" data-del-item="'+i.id+'">Delete</button>')+'</td></tr>'}).join("");
         }).join(""))}).join("")+
-    '</tbody></table></div><p class="small muted">Click a product type to see its spec sheets, then a spec sheet to see its SKUs.</p>';
+    '</tbody></table></div><p class="small muted">Click a family to see its spec sheets, then a spec sheet to see its SKUs. SKUs on a spec sheet that aren\'t in the catalog are under "Not in catalog".</p>';
   return h;
 }
 function bindItems(){
@@ -578,9 +593,12 @@ function bindItems(){
   var sd=$("#showDisc");if(sd)sd.addEventListener("change",function(){ui.showDisc=sd.checked;render()});
   var lg=$("#libGaps");if(lg)lg.addEventListener("change",function(){ui.libGaps=lg.checked;render()});
   var fs2=$("#fSup");if(fs2)fs2.addEventListener("change",function(){ui.supplier=fs2.value;render()});
-  $$("[data-spec-for]").forEach(function(inp){inp.addEventListener("change",function(){var it=S.items.find(function(x){return x.id===inp.dataset.specFor});var file=inp.files[0];if(!it||!file)return;
+  $$("[data-spec-for]").forEach(function(inp){inp.addEventListener("change",function(){var it=S.items.find(function(x){return x.id===inp.dataset.specFor})||catalogOnlyItems().find(function(x){return x.id===inp.dataset.specFor});var file=inp.files[0];if(!it||!file)return;
     openDialog("Spec sheet for "+it.sku,'<p class="small" style="margin:0">'+esc(file.name)+'</p><label class="field">Supplier (leave empty if it applies to every supplier)<input name="sup" list="supL1" value="'+esc(ui.supplier||knownName(it.supplier)||"")+'"></label><datalist id="supL1">'+supOptions()+'</datalist>',"Upload").then(function(fd){
-      if(!fd)return;uploadSpec(it,file,fv(fd,"sup")).then(function(){toast("Spec sheet saved for "+it.sku)})});})});
+      if(!fd)return;
+      /* a catalog SKU with no library item yet: create the item from the catalog first */
+      var ready=it._virtual?(function(){var n=blank("sc_items",{brand:it.brand,sku:it.sku,description:it.description||null,fnsku:it.fnsku,barcode:it.barcode,status:"active",supplier:fv(fd,"sup")?knownName(fv(fd,"sup")):null});return api.put("sc_items",[n]).then(function(){S.items.push(n);return n})})():Promise.resolve(it);
+      ready.then(function(real){return uploadSpec(real,file,fv(fd,"sup"))}).then(function(){toast("Spec sheet saved for "+it.sku)}).catch(function(e){toast("Couldn't save: "+(e.message||e),5000)})});})});
   var bs=$("#bulkSpecs");if(bs)bs.addEventListener("change",function(){bulkSpecs(Array.prototype.slice.call(bs.files))});
   $$("[data-sel]").forEach(function(c){c.addEventListener("change",function(){ui.sel[c.dataset.sel]=c.checked;render()})});
   $$("[data-sel-group]").forEach(function(c){c.addEventListener("change",function(){var g=libraryGroups(libraryList()).find(function(x){return x.brand+"||"+x.family===c.dataset.selGroup});if(g)g.items.forEach(function(i){ui.sel[i.id]=c.checked});render()})});
@@ -977,14 +995,14 @@ function mdCheck(tab,i,sp,ctx){
   return out;
 }
 function mdTagHtml(c){if(!c.length)return '<span class="tag ok">OK</span>';return c.map(function(x){return '<div><span class="tag '+(x.lvl==="bad"?"bad":x.lvl==="warn"?"warn":"info")+'">'+esc(x.t)+'</span></div>'}).join("")}
-function mdCatFam(i){var c=S.catalog.find(function(x){return catKey(x.sku)===catKey(i.sku)&&x.family});return c?c.family:"Not in catalog"}
+function mdCatFam(i){return famOf(i)}
 function viewMaster(){
   var tab=ui.mdTab||"manuals",t=mdTables(),ctx={tables:!!t,man:mdManuals(),bags:mdBags()};
   var h='<div class="head"><div><h1>Master data</h1><p class="lede">Manuals, parts bags and materials as written on the spec sheets, checked against Oded\'s tables.</p></div><div class="toolbar" style="margin:0">'+
     (t?'<span class="small muted">Oded\'s tables: manuals '+esc((t.updated||{}).manuals||"")+', parts bags '+esc((t.updated||{}).bags||"")+'</span>':'<button class="btn" type="button" data-act="md-seed">Load Oded\'s tables</button>')+
     '<button class="btn ghost" type="button" data-act="md-import">Update a table from Excel</button><button class="btn ghost" type="button" data-act="lib-check">Check against catalog</button></div></div>';
   var items=S.items.filter(function(i){return (ui.mdDisc||!isDisc(i))});
-  var types=uniq(items.map(famOf)).sort(),fams=uniq(items.filter(function(i){return !ui.mdType||famOf(i)===ui.mdType}).map(mdCatFam)).sort();
+  var types=uniq(items.map(famOf)).sort();ui.mdFam="";
   var q=(ui.mdQ||"").trim().toLowerCase();
   var inScope=function(i){return (!ui.mdType||famOf(i)===ui.mdType)&&(!ui.mdFam||mdCatFam(i)===ui.mdFam)};
   var rows=items.filter(inScope).map(function(i){var sp=currentSpec(i);return {i:i,sp:sp,c:mdCheck(tab,i,sp,ctx)}});
@@ -993,8 +1011,7 @@ function viewMaster(){
   if(ui.mdIssues)rows=rows.filter(function(r){return r.c.some(function(x){return x.lvl!=="info"})});
   var TABS=[["manuals","Manuals"],["bags","Parts bags"],["materials","Materials"],["qc","QC folders"]];
   h+='<div class="toolbar"><label class="field grow">Search<input type="search" id="mdQ" value="'+esc(ui.mdQ||"")+'" placeholder="SKU, manual, parts bag, material"></label>'+
-    '<label class="field">Product type<select id="mdB"><option value="">All product types</option>'+types.map(function(b){return '<option'+(ui.mdType===b?" selected":"")+'>'+esc(b)+'</option>'}).join("")+'</select></label>'+
-    '<label class="field">Family<select id="mdF"><option value="">All families</option>'+fams.map(function(f){return '<option'+(ui.mdFam===f?" selected":"")+'>'+esc(f)+'</option>'}).join("")+'</select></label>'+
+    '<label class="field">Family<select id="mdB"><option value="">All families</option>'+(tab==="qc"?qcCategories():types).map(function(b){return '<option'+(ui.mdType===b?" selected":"")+'>'+esc(b)+'</option>'}).join("")+'</select></label>'+
     '<label class="small" style="display:flex;gap:6px;align-items:center;padding-bottom:8px"><input type="checkbox" id="mdI"'+(ui.mdIssues?" checked":"")+'> Only items to check</label></div>';
   h+='<div class="toolbar" role="tablist" style="gap:0;margin:0 0 10px;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;box-shadow:0 6px 8px -8px rgba(0,0,0,.25)">'+TABS.map(function(x){var on=x[0]===tab,n=issueN(x[0]);return '<button type="button" role="tab" aria-selected="'+on+'" class="btn'+(on?'':' ghost')+'" style="border-radius:0;'+(x[0]==="manuals"?'border-radius:8px 0 0 8px;':x[0]==="qc"?'border-radius:0 8px 8px 0;':'')+'" data-md-tab="'+x[0]+'">'+x[1]+(n?' <span class="tag warn" style="margin-left:6px">'+n+'</span>':'')+'</button>'}).join("")+'</div>';
   if(tab==="qc")return viewQc(h);
@@ -1021,7 +1038,7 @@ function viewMaster(){
         else{var b=specBag(r.sp),bt=b?ctx.bags.by[b]:null;
           c3=b?'<span class="mono">'+esc(b)+'</span>'+(bt?'<div class="small muted">'+esc(uniq(bt.map(function(x){return x.includes})).join("; "))+(bt[0].weight?' · '+esc(bt[0].weight):'')+'</div>':''):'<span class="muted">No parts bag</span>';
           c4=null}
-        return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:52px">'+esc(r.i.sku)+(isDisc(r.i)?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(r.i.description||(specRowData(r.sp)||{}).product||"")+'</td><td>'+c3+'</td>'+(c4===null?'':'<td class="small">'+c4+'</td>')+'<td>'+mdTagHtml(r.c)+'</td></tr>'}).join("")}).join("")}).join("")+'</tbody></table></div>';
+        return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:52px">'+esc(r.i.sku)+(isDisc(r.i)?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(prodName(r.i)||(specRowData(r.sp)||{}).product||"")+'</td><td>'+c3+'</td>'+(c4===null?'':'<td class="small">'+c4+'</td>')+'<td>'+mdTagHtml(r.c)+'</td></tr>'}).join("")}).join("")}).join("")+'</tbody></table></div>';
   return h+mdRefPanel(tab,ctx,items);
 }
 /* Oded's table, with where each entry is used on the spec sheets */
@@ -2102,70 +2119,58 @@ function irFill(wb,info){
 var QC_GENERIC={qc:1,folder:1,folders:1,series:1,yankee:1,evercover:1,the:1,and:1,for:1,family:1,families:1,inspection:1,master:1,ir:1};
 function qcWords(t){return String(t||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().split(" ").filter(function(w){return w.length>1&&!QC_GENERIC[w]}).map(function(w){return w.replace(/(es|s)$/,"")})}
 /* families whose name holds every distinctive word of the folder name ("Sapphire series pool cover" -> all "… pool cover – Sapphire" families) */
-function qcSuggest(name,fams){var ws=qcWords(name);if(!ws.length)return [];
-  var cnt={};fams.forEach(function(f){uniqQc(qcWords(f)).forEach(function(w){cnt[w]=(cnt[w]||0)+1})});
-  var hits=fams.filter(function(f){var fw=qcWords(f);return fw.length&&(ws.every(function(w){return fw.indexOf(w)>=0})||fw.every(function(w){return ws.indexOf(w)>=0}))});
-  /* prefer names matched on a word only they have ("sapphire") over generic ones ("pool", "cover") */
-  /* rarer shared words count more; category words missing from the folder name ("eu") count against */
-  var score=function(f){var fw=uniqQc(qcWords(f));return fw.reduce(function(t,w){return t+(ws.indexOf(w)>=0?1/cnt[w]:-0.5)},0)};
-  if(!hits.length)return [];var best=Math.max.apply(null,hits.map(score));
-  return hits.filter(function(f){return Math.abs(score(f)-best)<1e-9})}
-function qcCleanName(n){return String(n||"").replace(/\.zip$/i,"").replace(/\bQC\s*folder\b/ig,"").replace(/\s+/g," ").trim()}
-function qcIsIr(name){return /\.xlsx$/i.test(name||"")&&/\b(ir|inspection)\b|master/i.test(name||"")}
-/* Adds the QC folders for an order to a ZIP folder.
-   A = {lines:[{sku,barcode,name,qty,cartons,family}], folders, po, factory, fileBytes(file)->Promise<Uint8Array|ArrayBuffer>,
-        specs(lines)->[{name, bytes:()=>Promise}]} ; returns {missing:[families], fails:[names]} */
-async function qcAddToZip(root,A){
-  var groups={},order=[],missing={},fails=[];
-  A.lines.forEach(function(l){var fo=(A.folders||[]).find(function(f){return (f.families||[]).indexOf(l.family)>=0});
-    var key=fo?"f:"+fo.id:"m:"+(l.family||"No family");if(!groups[key]){groups[key]={folder:fo,family:l.family||"No family",lines:[]};order.push(key)}groups[key].lines.push(l);
-    if(!fo)missing[l.family||"No family"]=1});
-  for(var k of order){var g=groups[k],dir=root.folder(fileSafeQc(g.folder?g.folder.name:g.family+" (no QC folder yet)"));
-    if(g.folder){for(var f of (g.folder.files||[])){
-        try{var b=await A.fileBytes(f);
-          if(qcIsIr(f.name)&&window.ExcelJS){try{var wb=new ExcelJS.Workbook();await wb.xlsx.load(b);
-              irFill(wb,{po:A.po,factory:A.factory,family:uniqQc(g.lines.map(function(l){return l.family})).join(", "),lines:g.lines});
-              dir.file(f.name.replace(/\.xlsx$/i,"")+" - "+fileSafeQc(A.po||"PO")+".xlsx",new Uint8Array(await wb.xlsx.writeBuffer()));continue}catch(e){console.warn("IR fill",e)}}
-          dir.file(f.name,b)}catch(e){fails.push(f.name)}}}
-    else dir.file("README.txt","There is no QC folder for "+g.family+" yet. The spec sheets for this order are included.\r\n");
-    for(var sp of await A.specs(g.lines)){try{dir.folder("Spec sheets").file(sp.name,await sp.bytes())}catch(e){fails.push(sp.name)}}}
-  return {missing:Object.keys(missing),fails:fails};
-}
+function qcSuggest(name,fams){var ws=qcWords(name);if(!ws.length)return [];var eu=ws.indexOf("eu")>=0;
+  var same=fams.filter(function(f){return (qcWords(f).indexOf("eu")>=0)===eu});
+  /* families whose name holds every word of the folder name ("Sapphire series pool cover" -> Round / Oval / Rectangular pool cover – Sapphire) */
+  var all=same.filter(function(f){var fw=qcWords(f);return ws.filter(function(w){return w!=="eu"}).every(function(w){return fw.indexOf(w)>=0})});
+  if(all.length)return all;
+  return same.filter(function(f){var fw=qcWords(f).filter(function(w){return w!=="eu"});return fw.length&&fw.every(function(w){return ws.indexOf(w)>=0})})}
+
 function fileSafeQc(t){return String(t||"").replace(/[\\\/:*?"<>|]+/g," ").replace(/\s+/g," ").trim()||"Folder"}
 function uniqQc(a){return a.filter(function(x,i){return x&&a.indexOf(x)===i})}
 
 /* ---------- QC folders (Master data -> QC folders), stored in settings.qc ---------- */
-function qcFolders(){return (((S.settings||{}).qc)||{}).folders||[]}
+/* QC folders, with any old family names (from before the catalog became the source) mapped to catalog families */
+function qcFolders(){var raw=(((S.settings||{}).qc)||{}).folders||[];
+  if(qcFolders._r===raw&&qcFolders._c===S.catalog&&qcFolders._i===S.items)return qcFolders._v;
+  var cats={};qcCategories().forEach(function(f){cats[f]=1});
+  var v=raw.map(function(f){var fams=[];(f.families||[]).forEach(function(n){if(cats[n])fams.push(n);
+      else S.items.forEach(function(i){if((i.family||"").trim()===n){var cf=famOf(i);if(cats[cf])fams.push(cf)}})});
+    return Object.assign({},f,{families:uniq(fams)})});
+  qcFolders._r=raw;qcFolders._c=S.catalog;qcFolders._i=S.items;qcFolders._v=v;return v}
 async function qcSave(folders){await api.settings(Object.assign({},S.settings||{},{qc:{folders:folders}}));await reload();syncFactoryFiles(false)}
 function qcFolderOf(fam){return qcFolders().find(function(f){return (f.families||[]).indexOf(fam)>=0})||null}
 /* QC folders are per category: the item library family (Product type), e.g. "Sapphire series" */
-function qcCategories(){return uniq(S.items.filter(function(i){return !isDisc(i)}).map(famOf)).sort()}
+function qcCategories(){var idx=catIndex(),out=[];S.catalog.forEach(function(c){if(!/^d/i.test(c.status||"")&&(c.family||"").trim())out.push(c.family.trim())});return uniq(out).sort()}
 function catFamilies(){return qcCategories()}
 function qcFamType(){var m={},n={};S.items.forEach(function(i){var cf=mdCatFam(i);if(cf==="Not in catalog")return;var t=famOf(i);n[cf]=n[cf]||{};n[cf][t]=(n[cf][t]||0)+1});
   Object.keys(n).forEach(function(cf){m[cf]=Object.keys(n[cf]).sort(function(a,b){return n[cf][b]-n[cf][a]})[0]});return m}
 function viewQc(h){
-  var all=qcCategories(),q=(ui.mdQ||"").trim().toLowerCase();ui.qcOpen=ui.qcOpen||{};
-  if(!all.length)return h+'<div class="panel empty">No categories yet. Categories come from the Item library.</div>';
-  var have=all.filter(function(c){return qcFolderOf(c)}).length;
-  var famsIn=function(c){return uniq(S.items.filter(function(i){return famOf(i)===c&&!isDisc(i)}).map(mdCatFam)).sort()};
-  var cats=all.filter(function(c){var fo=qcFolderOf(c),fs=famsIn(c);return (!ui.mdType||c===ui.mdType)&&(!ui.mdFam||fs.indexOf(ui.mdFam)>=0)&&
-    (!q||[c,fs.join(" "),fo&&fo.name,fo&&(fo.files||[]).map(function(x){return x.name}).join(" ")].join(" ").toLowerCase().indexOf(q)>=0)&&(!ui.mdIssues||!fo)});
-  h+='<div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between"><div><strong>'+have+' of '+all.length+' categories</strong> have a QC folder.'+
-    '<div class="small muted">One QC folder per category, e.g. Sapphire series. Each order\'s QC download takes the folder of every category on the PO, fills the PO details into the IR Master and adds the current spec sheets.</div></div>'+
-    '<div class="toolbar" style="margin:0"><button class="btn" type="button" data-act="qc-bulk">Upload all categories (ZIP)</button><button class="btn ghost" type="button" data-act="qc-new">New QC folder</button></div></div>';
-  if(!cats.length)return h+'<div class="panel empty">Nothing matches.</div>';
-  var openAll=!!(q||ui.mdFam);
+  var all=qcCategories(),folders=qcFolders(),q=(ui.mdQ||"").trim().toLowerCase();ui.qcOpen=ui.qcOpen||{};
+  if(!all.length)return h+'<div class="panel empty">No families in the catalog yet. Families come from the Catalog page.</div>';
+  var missing=all.filter(function(f){return !qcFolderOf(f)}),have=all.length-missing.length;
+  h+='<div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between"><div><strong>'+have+' of '+all.length+' families</strong> have a QC folder.'+
+    '<div class="small muted">One QC folder (one ZIP) can cover several catalog families, e.g. Sapphire series for Round, Oval and Rectangular pool cover – Sapphire. Each order\'s QC download takes the folder of every family on the PO, fills the PO details into the IR Master and adds the current spec sheets.</div></div>'+
+    '<div class="toolbar" style="margin:0"><button class="btn" type="button" data-act="qc-bulk">Upload QC folders (ZIP)</button><button class="btn ghost" type="button" data-act="qc-new">New QC folder</button></div></div>';
+  var fm=function(fo){return (!ui.mdType||(fo.families||[]).indexOf(ui.mdType)>=0)&&(!q||[fo.name,(fo.families||[]).join(" "),(fo.files||[]).map(function(x){return x.name}).join(" ")].join(" ").toLowerCase().indexOf(q)>=0)};
+  var shown=ui.mdIssues?[]:folders.filter(fm),miss=missing.filter(function(f){return (!ui.mdType||f===ui.mdType)&&(!q||f.toLowerCase().indexOf(q)>=0)});
   h+='<div class="toolbar" style="margin:-4px 0 8px"><button class="iconbtn" type="button" data-act="qc-expand">Expand all</button><button class="iconbtn" type="button" data-act="qc-collapse">Collapse all</button></div>';
-  return h+'<div class="tablewrap"><table><thead><tr><th>Category</th><th>QC folder</th><th>Files</th><th>Updated</th><th></th></tr></thead><tbody>'+cats.map(function(c){
-    var fo=qcFolderOf(c),fs=famsIn(c),open=openAll||ui.qcOpen[c],n=S.items.filter(function(i){return famOf(i)===c&&!isDisc(i)}).length;
-    var row='<tr class="grp" data-qc-toggle="'+esc(c)+'" style="cursor:pointer"><td><span class="caret">'+(open?"▾":"▸")+'</span> <strong>'+esc(c)+'</strong> <span class="small muted">'+plural(fs.length,"family","families")+' · '+plural(n,"SKU")+'</span></td>'+
-      '<td>'+(fo?'<span class="tag ok">Ready</span> '+esc(fo.name):'<span class="tag bad">Missing</span>')+'</td><td class="small">'+(fo?(fo.files||[]).length+' files':'')+'</td><td class="small">'+(fo?esc(dateLabel(fo.updated)):'')+'</td>'+
-      '<td class="actions">'+(fo?'<button class="iconbtn" type="button" data-qc-open="'+esc(fo.id)+'">Open</button><button class="iconbtn" type="button" data-qc-dl="'+esc(fo.id)+'">Download</button>':
-        '<button class="iconbtn" type="button" data-qc-new="'+esc(c)+'">Upload folder</button>'+(qcFolders().length?'<button class="iconbtn" type="button" data-qc-link="'+esc(c)+'">Use an existing folder</button>':''))+'</td></tr>';
-    if(!open)return row;
-    return row+(fo?'<tr class="sub"><td colspan="5" style="padding-left:30px" class="small"><span class="muted">Files:</span> '+esc((fo.files||[]).map(function(x){return x.name}).join(", "))+'</td></tr>':'')+
-      fs.map(function(f){var k=S.items.filter(function(i){return famOf(i)===c&&!isDisc(i)&&mdCatFam(i)===f}).length;
-        return '<tr class="sub"><td colspan="5" style="padding-left:30px">'+esc(f)+' <span class="small muted">'+plural(k,"SKU")+'</span></td></tr>'}).join("")}).join("")+'</tbody></table></div>';
+  var openAll=!!(q||ui.mdType);
+  var t='<div class="tablewrap"><table><thead><tr><th>QC folder</th><th>Families</th><th>Files</th><th>Updated</th><th></th></tr></thead><tbody>'+
+    shown.map(function(fo){var open=openAll||ui.qcOpen[fo.id];
+      var row='<tr class="grp" data-qc-toggle="'+esc(fo.id)+'" style="cursor:pointer"><td><span class="caret">'+(open?"▾":"▸")+'</span> <strong>'+esc(fo.name)+'</strong> <span class="tag ok">Ready</span></td>'+
+        '<td class="small">'+plural((fo.families||[]).length,"family","families")+'</td><td class="small">'+(fo.files||[]).length+' files</td><td class="small">'+esc(dateLabel(fo.updated))+'</td>'+
+        '<td class="actions"><button class="iconbtn" type="button" data-qc-open="'+esc(fo.id)+'">Open</button><button class="iconbtn" type="button" data-qc-dl="'+esc(fo.id)+'">Download</button></td></tr>';
+      if(!open)return row;
+      return row+'<tr class="sub"><td colspan="5" style="padding-left:30px" class="small"><span class="muted">Families:</span> '+esc((fo.families||[]).join(", ")||"none yet, use Open to pick them")+'</td></tr>'+
+        '<tr class="sub"><td colspan="5" style="padding-left:30px" class="small"><span class="muted">Files:</span> '+esc((fo.files||[]).map(function(x){return x.name}).join(", "))+'</td></tr>'}).join("")+
+    (miss.length?(function(){var open=openAll||ui.mdIssues||ui.qcOpen.__missing;
+      return '<tr class="grp" data-qc-toggle="__missing" style="cursor:pointer"><td colspan="5"><span class="caret">'+(open?"▾":"▸")+'</span> <strong>Families without a QC folder</strong> <span class="tag bad">'+miss.length+'</span></td></tr>'+
+        (!open?'':miss.map(function(f){var n=Object.keys(catIndex()).filter(function(k){return (catIndex()[k].family||"").trim()===f}).length;
+          return '<tr class="sub"><td style="padding-left:30px">'+esc(f)+' <span class="small muted">'+plural(n,"SKU")+'</span></td><td colspan="3"><span class="tag bad">Missing</span></td><td class="actions"><button class="iconbtn" type="button" data-qc-new="'+esc(f)+'">Upload folder</button>'+(folders.length?'<button class="iconbtn" type="button" data-qc-link="'+esc(f)+'">Use an existing folder</button>':'')+'</td></tr>'}).join(""))})():'')+
+    '</tbody></table></div>';
+  if(!shown.length&&!miss.length)return h+'<div class="panel empty">Nothing matches.</div>';
+  return h+t;
 }
 function qcFamChecks(sel,selfId){var other={};qcFolders().forEach(function(f){if(f.id!==selfId)(f.families||[]).forEach(function(x){other[x]=f.name})});
   return '<div class="tablewrap" style="max-height:220px;overflow:auto;padding:6px 10px">'+qcCategories().map(function(f){return '<label class="small" style="display:flex;gap:8px;align-items:center;margin:3px 0"><input type="checkbox" name="fam" value="'+esc(f)+'"'+(sel.indexOf(f)>=0?" checked":"")+'> '+esc(f)+(other[f]?' <span class="muted">(now in '+esc(other[f])+')</span>':'')+'</label>'}).join("")+'</div>'}
@@ -2194,7 +2199,7 @@ async function qcEdit(folder,presetFam){
   var cur=folder.files||[];
   var fd=await openDialog(isNew?"New QC folder":"QC folder: "+folder.name,
     inputF("Folder name","name",folder.name,"text","required")+
-    '<div class="field">Categories that use this folder'+qcFamChecks(folder.families||[],folder.id)+'</div>'+
+    '<div class="field">Families that use this folder'+qcFamChecks(folder.families||[],folder.id)+'</div>'+
     (cur.length?'<div class="field">Files in the folder<div class="tablewrap"><table><tbody>'+cur.map(function(x){return '<tr><td class="small">'+esc(x.name)+(qcIsIr(x.name)?' <span class="tag info">IR Master, filled in per PO</span>':'')+'</td><td class="small muted">'+esc(fmtSize(x.size))+'</td>'+
       '<td class="actions"><button class="iconbtn" type="button" data-qc-file="'+esc(x.path)+'" data-qc-name="'+esc(x.name)+'">Download</button><label class="small" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" name="rm" value="'+esc(x.name)+'"> Remove</label></td></tr>'}).join("")+'</tbody></table></div></div>':'')+
     (files.length?'<div class="field">'+(isNew?'Files to upload':'New files')+'<div class="small">'+esc(files.map(function(x){return x.name}).join(", "))+'</div></div>':'')+
@@ -2204,14 +2209,14 @@ async function qcEdit(folder,presetFam){
       form.querySelectorAll("[data-qc-file]").forEach(function(b){b.addEventListener("click",function(){store.blob(b.dataset.qcFile).then(function(x){downloadBlob(x,b.dataset.qcName)}).catch(function(){toast("Couldn't download the file.")})})});
       var add=form.querySelector("#qcAdd");if(add)add.addEventListener("click",async function(){var p=await qcPickFiles();if(!p.length)return;files=files.concat(await qcFilesFrom(p));form.querySelector("#qcAddN").textContent=files.map(function(x){return x.name}).join(", ")});
       var del=form.querySelector("#qcDel");if(del)del.addEventListener("click",async function(){$("#dlg").close();
-        var ok=await openDialog("Delete "+folder.name+"?",'<p style="margin:0">The folder and its files are deleted. Its categories will show as Missing.</p>',"Delete",true);if(!ok)return;
+        var ok=await openDialog("Delete "+folder.name+"?",'<p style="margin:0">The folder and its files are deleted. Its families will show as Missing.</p>',"Delete",true);if(!ok)return;
         await qcSave(qcFolders().filter(function(f){return f.id!==folder.id}));store.remove((folder.files||[]).map(function(x){return x.path})).catch(function(){});toast("QC folder deleted")})});
   if(!fd)return;
   folder.name=fv(fd,"name")||folder.name;
   try{await qcStore(folder,files,fd.getAll("rm"),fd.getAll("fam"));toast("QC folder saved",2500)}catch(e){console.error(e);toast("Couldn't save the QC folder: "+(e.message||e),6000)}
 }
 async function qcLink(fam){
-  var fs=qcFolders();var fd=await openDialog("Use an existing QC folder for "+fam,'<label class="field">QC folder<select name="fo">'+fs.map(function(f){return '<option value="'+esc(f.id)+'">'+esc(f.name)+' ('+esc((f.families||[]).join(", ")||"no categories")+')</option>'}).join("")+'</select></label>',"Use this folder");
+  var fs=qcFolders();var fd=await openDialog("Use an existing QC folder for "+fam,'<label class="field">QC folder<select name="fo">'+fs.map(function(f){return '<option value="'+esc(f.id)+'">'+esc(f.name)+' ('+esc((f.families||[]).join(", ")||"no families")+')</option>'}).join("")+'</select></label>',"Use this folder");
   if(!fd)return;var fo=fs.find(function(f){return f.id===fd.get("fo")});if(!fo)return;
   await qcStore(fo,[],[],uniq((fo.families||[]).concat([fam])));toast(fam+" now uses "+fo.name,2500);
 }
@@ -2224,10 +2229,10 @@ async function qcBulk(){
   var fams=catFamilies(),existing=qcFolders();
   var G=order.map(function(k,ix){var nm=qcCleanName(k),ex=existing.find(function(f){return f.name.toLowerCase()===nm.toLowerCase()});
     return {ix:ix,name:nm,files:groups[k].files,folder:ex||null,fams:ex?(ex.families||[]):qcSuggest(nm,fams)}});
-  var fd=await openDialog("Upload QC folders",'<p class="small muted" style="margin:0">'+plural(G.length,"folder")+' found. Check the category each folder belongs to. A category already in another folder moves to the new one.</p>'+
-    '<div class="tablewrap" style="max-height:60vh;overflow:auto"><table><thead><tr><th>Folder</th><th>Files</th><th>Categories</th></tr></thead><tbody>'+G.map(function(g){
+  var fd=await openDialog("Upload QC folders",'<p class="small muted" style="margin:0">'+plural(G.length,"folder")+' found. Check the families each folder covers. A family already in another folder moves to the new one.</p>'+
+    '<div class="tablewrap" style="max-height:60vh;overflow:auto"><table><thead><tr><th>Folder</th><th>Files</th><th>Families</th></tr></thead><tbody>'+G.map(function(g){
       return '<tr><td><input name="n'+g.ix+'" value="'+esc(g.name)+'" style="min-width:200px">'+(g.folder?'<div class="small muted">Updates the existing folder</div>':'')+'</td><td class="small">'+g.files.length+'<div class="muted">'+esc(g.files.map(function(x){return x.name}).join(", "))+'</div></td>'+
-        '<td><details'+(g.fams.length?'':' open')+'><summary class="small" style="cursor:pointer">'+(g.fams.length?esc(g.fams.join(", ")):'<span style="color:var(--danger)">No category matched. Pick one or more.</span>')+'</summary>'+
+        '<td><details'+(g.fams.length?'':' open')+'><summary class="small" style="cursor:pointer">'+(g.fams.length?esc(g.fams.join(", ")):'<span style="color:var(--danger)">No family matched. Pick one or more.</span>')+'</summary>'+
         '<div style="max-height:200px;overflow:auto">'+fams.map(function(f){return '<label class="small" style="display:flex;gap:6px;align-items:center;margin:2px 0"><input type="checkbox" name="f'+g.ix+'" value="'+esc(f)+'"'+(g.fams.indexOf(f)>=0?" checked":"")+'> '+esc(f)+'</label>'}).join("")+'</div></details></td></tr>'}).join("")+'</tbody></table></div>',"Upload "+plural(G.length,"folder"));
   if(!fd)return;
   for(var g of G){var nm=fv(fd,"n"+g.ix)||g.name,sel=fd.getAll("f"+g.ix);var fo=g.folder||qcFolders().find(function(f){return f.name.toLowerCase()===nm.toLowerCase()})||{id:(crypto.randomUUID?crypto.randomUUID():String(Date.now()+g.ix)),name:nm,families:[],files:[]};
@@ -2242,7 +2247,7 @@ async function qcDownloadFolder(id){var fo=qcFolders().find(function(f){return f
 function qcOrderLines(o){var mk=(markets(o)[0]||"US").toUpperCase();
   return orderLines(o.id).map(function(l){var cands=S.catalog.filter(function(c){return catKey(c.sku)===catKey(l.sku)}),c=cands.find(function(x){return x.market===mk})||cands[0],it=itemBySku(l.sku),ls=lineSpec(l),r=ls&&ls.spec.data&&ls.spec.data.row||{};
     var units=num(r.units)||(it&&+it.master_qty)||null,qty=+l.qty||0;
-    return {sku:l.sku,barcode:l.fnsku||(c&&(c.fnsku||c.barcode))||(it&&(it.fnsku||it.barcode))||r.fnsku||"",name:(c&&c.product)||l.description||(it&&it.description)||"",qty:qty,cartons:units?Math.ceil(qty/units):null,family:it?famOf(it):(c&&c.family)||"No category",_l:l}})}
+    return {sku:l.sku,barcode:l.fnsku||(c&&(c.fnsku||c.barcode))||(it&&(it.fnsku||it.barcode))||r.fnsku||"",name:(c&&c.product)||l.description||(it&&it.description)||"",qty:qty,cartons:units?Math.ceil(qty/units):null,family:(c&&(c.family||"").trim())||(it?famOf(it):"Not in catalog"),_l:l}})}
 function qcOrderStatus(o){var fams=uniq(qcOrderLines(o).map(function(x){return x.family}));return {fams:fams,missing:fams.filter(function(f){return !qcFolderOf(f)})}}
 async function qcAddOrder(root,o){
   return qcAddToZip(root,{lines:qcOrderLines(o),folders:qcFolders(),po:o.po_number||"",factory:knownName(o.supplier)||o.supplier||"",
@@ -2438,7 +2443,7 @@ document.addEventListener("click",function(ev){
     case "factory-access":return factoryAccess();
     case "inspector-access":return inspectorAccess();
     case "lib-check":return libraryCheck().catch(function(e){console.error(e);toast("The check stopped: "+(e.message||e),6000)});
-    case "qc-expand":ui.qcOpen={};qcCategories().forEach(function(c){ui.qcOpen[c]=true});return render();
+    case "qc-expand":ui.qcOpen={__missing:true};qcFolders().forEach(function(f){ui.qcOpen[f.id]=true});return render();
     case "qc-collapse":ui.qcOpen={};return render();
     case "qc-bulk":return qcBulk().catch(function(e){console.error(e);toast("Couldn't upload: "+(e.message||e),6000)});
     case "qc-new":return qcEdit(null,"").catch(function(e){console.error(e);toast("Couldn't upload: "+(e.message||e),6000)});

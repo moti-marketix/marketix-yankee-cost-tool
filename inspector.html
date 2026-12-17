@@ -170,7 +170,7 @@ tr.click{cursor:pointer}
     <ul id="navList"></ul>
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
-      <span class="small" style="opacity:.7">View only · Version 17 Dec, 15:30</span>
+      <span class="small" style="opacity:.7">View only · Version 17 Dec, 17:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -225,7 +225,11 @@ function rpcErr(r){if(r.error){toast("Couldn't reach the server. Check your conn
   if(r.data&&r.data.error){if(r.data.error==="pin"||r.data.error==="locked")lockOut(r.data.error);var e=new Error(r.data.error);e.code=r.data.error;throw e}return r.data}
 async function reload(){
   var d=await sb.rpc("sc_insp_load",SLUG?{p:PIN,f:SLUG}:{p:PIN}).then(rpcErr);
-  S.inspector=d.inspector||{};S.orders=d.orders||[];S.lines=d.lines||[];S.items=d.items||[];S.specs=d.specs||[];S.catalog=d.catalog||[];S.qc=d.qc||[];S.loaded=true;S.at=Date.now();render();
+  S.inspector=d.inspector||{};S.orders=d.orders||[];S.lines=d.lines||[];S.items=d.items||[];S.specs=d.specs||[];S.catalog=d.catalog||[];S.qc=d.qc||[];
+  /* QC folders saved before the catalog became the source list old family names: map them to catalog families */
+  var cats={};S.catalog.forEach(function(c){if(c.family)cats[c.family.trim()]=1});
+  S.qc=S.qc.map(function(f){var fams=[];(f.families||[]).forEach(function(n){if(cats[n])fams.push(n);else S.items.forEach(function(i){if((i.family||"").trim()===n)S.catalog.forEach(function(c){if(normSku(c.sku)===normSku(i.sku)&&c.family)fams.push(c.family.trim())})})});return Object.assign({},f,{families:uniq(fams)})});
+  S.loaded=true;S.at=Date.now();render();
 }
 async function fetchBlob(id){var d=await sb.rpc("sc_insp_blob",{p:PIN,fid_:id}).then(rpcErr);return {name:d.name,bytes:b64Bytes(d.b64)}}
 
@@ -233,7 +237,7 @@ async function fetchBlob(id){var d=await sb.rpc("sc_insp_blob",{p:PIN,fid_:id}).
 function qcLines(o){var mk=(markets(o)[0]||"US").toUpperCase();
   return orderLines(o.id).map(function(l){var cands=S.catalog.filter(function(c){return normSku(c.sku)===normSku(l.sku)}),c=cands.find(function(x){return x.market===mk})||cands[0],it=itemBySku(l.sku),sp=lineSpec(l),r=rowData(sp);
     var units=num(r.units)||(it&&+it.master_qty)||null,q=+l.qty||0;
-    return {sku:l.sku,barcode:l.fnsku||(c&&(c.fnsku||c.barcode))||(it&&(it.fnsku||it.barcode))||r.fnsku||"",name:(c&&c.product)||l.description||(it&&it.description)||"",qty:q,cartons:units?Math.ceil(q/units):null,family:it&&(it.family||"").trim()?it.family.trim():(c&&c.family)||"No category",_l:l,_sp:sp}})}
+    return {sku:l.sku,barcode:l.fnsku||(c&&(c.fnsku||c.barcode))||(it&&(it.fnsku||it.barcode))||r.fnsku||"",name:(c&&c.product)||l.description||(it&&it.description)||"",qty:q,cartons:units?Math.ceil(q/units):null,family:(c&&(c.family||"").trim())||"Not in catalog",_l:l,_sp:sp}})}
 function qcFolderOf(fam){return S.qc.find(function(f){return (f.families||[]).indexOf(fam)>=0})||null}
 async function downloadQc(o){
   if(!window.JSZip){toast("The ZIP library didn't load. Refresh and try again.",4000);return}
