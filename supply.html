@@ -166,7 +166,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="inspector-access">Inspector access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 17 Dec, 17:20</span>
+      <span class="small" style="opacity:.7">Version 17 Dec, 17:40</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -277,6 +277,13 @@ function knownSuppliers(){
   return all.filter(function(a){return !all.some(function(b){return b!==a&&supKey(b).length<supKey(a).length&&supMatch(a,b)})}).sort();
 }
 function knownName(s){if(!s)return "";s=String(s).trim();var k=knownSuppliers().find(function(x){return supMatch(x,s)});return k&&supKey(k).length<=supKey(s).length?k:s}
+/* supplier picker: a fixed list of known suppliers (no free typing); "Add a supplier…" for a new factory */
+function supSelect(attrs,value,emptyLabel,style){var list=knownSuppliers(),v=value?String(value).trim():"",known=!v||list.indexOf(v)>=0;
+  return '<select class="supin" '+attrs+' style="'+(style||"")+'">'+'<option value="">'+esc(emptyLabel||"Choose…")+'</option>'+
+    (known?'':'<option value="'+esc(v)+'" selected>'+esc(v)+' (not in the list)</option>')+
+    list.map(function(x){return '<option value="'+esc(x)+'"'+(x===v?' selected':'')+'>'+esc(x)+'</option>'}).join("")+'<option value="__new">Add a supplier…</option></select>'}
+async function supPickNew(sel,prev){var fd=await openDialog("Add a supplier",'<label class="field">Supplier name<input name="n" required placeholder="e.g. Blue Ocean"></label><p class="small muted" style="margin:0">Use the factory\'s usual name, so it matches orders and spec sheets.</p>',"Add");
+  var v=fd?fv(fd,"n"):"";if(!v){sel.value=prev||"";return null}v=knownName(v);if(![].some.call(sel.options,function(o){return o.value===v})){var o=document.createElement("option");o.value=v;o.textContent=v;sel.insertBefore(o,sel.lastElementChild)}sel.value=v;return v}
 function supOptions(){return knownSuppliers().map(function(s){return '<option value="'+esc(s)+'">'}).join("")}
 /* sup undefined = any supplier; "" = sheets for all suppliers only; a name = that supplier's sheets */
 function specsFor(itemId,sup){return S.specs.filter(function(s){return s.item_id===itemId&&(sup===undefined||(sup?supMatch(s.supplier,sup):!s.supplier))})
@@ -736,7 +743,7 @@ function viewCatalog(){
         var ok=prods.filter(function(p){return catSpecStatus(p.main).k==="ok"}).length,noSup=prods.filter(function(p){return !catSupplier(p.main)}).length,sups=uniq(prods.map(function(p){var s=catSupplier(p.main);return s&&s.name}));
         var packKey=(mks[0]||"US")+"||"+fam;
         return '<tr class="grp" data-cat-toggle="'+esc(fam)+'"><td colspan="5"><span class="caret">'+(open?'▾':'▸')+'</span> <strong>'+esc(fam)+'</strong> <span class="small muted">'+plural(prods.length,"product")+' · '+esc(mks.join(", "))+'</span></td><td class="small">'+(function(){var fs=famSupplier(fam),other=uniq(g.filter(function(c){return c.supplier}).map(function(c){return c.supplier})).filter(function(s){return s!==fs});
-          return '<input class="supin" list="catSupL" data-fam-sup="'+esc(fam)+'" value="'+esc(fs||"")+'" placeholder="'+esc(fs?"":(sups.length===1&&!noSup?sups[0]:"Family supplier"))+'" title="Supplier for every product in '+esc(fam)+', including products added later" style="width:140px;padding:4px 6px;font-size:13px;font-weight:600'+(!fs&&noSup?';border-color:var(--warn);background:var(--warn-soft)':'')+'">'+
+          return supSelect('data-fam-sup="'+esc(fam)+'" title="Supplier for every product in '+esc(fam)+', including products added later"',fs,fs?"No family supplier":(sups.length===1&&!noSup?sups[0]+" (from products)":"Family supplier…"),'width:150px;padding:4px 6px;font-size:13px;font-weight:600'+(!fs&&noSup?';border-color:var(--warn);background:var(--warn-soft)':''))+
             (noSup?' <span class="tag warn">'+noSup+' missing</span>':'')+(other.length?'<div class="muted" style="font-size:12px">Own supplier: '+esc(other.join(", "))+'</div>':'')})()+'</td><td colspan="3"><span class="tag '+(ok===prods.length?"ok":ok?"info":"warn")+'">'+ok+' of '+prods.length+' with complete spec</span> <button class="iconbtn" type="button" data-pack="'+esc(packKey)+'">Packaging sheet</button></td></tr>'+
           (!open?'':prods.map(function(p){var rows=p.rows,c=p.main,disc=rows.every(function(r){return r.status==="discontinued"});
             var os=uniq([].concat.apply([],rows.map(function(r){return catOrders(r)})).map(function(o){return o.id})).map(function(id){return S.orders.find(function(o){return o.id===id})});
@@ -744,7 +751,7 @@ function viewCatalog(){
             var skuHtml=skus.length===1?esc(skus[0]):skus.map(function(s){return esc(s)+' <span class="muted" style="font-family:var(--font)">'+esc(rows.filter(function(r){return r.sku===s}).map(function(r){return r.market}).join(", "))+'</span>'}).join("<br>");
             var ids=rows.map(function(r){return r.id}).join(",");
             return '<tr class="sub"><td class="mono" style="white-space:nowrap;padding-left:30px">'+skuHtml+(disc?' <span class="tag off" style="font-family:var(--font)">Discontinued</span>':'')+'</td><td>'+esc(c.product||"")+'</td><td class="small">'+rows.map(function(r){return '<span class="tag'+(r.status==="discontinued"?" off":"")+'" style="margin:1px">'+esc(r.market)+'</span>'}).join("")+'</td><td class="small mono">'+perMk(rows,"asin")+'</td><td class="small mono">'+perMk(rows,"fnsku")+'</td>'+
-              (function(){var s=catSupplier(c);return '<td><input class="supin" list="catSupL" data-cat-sup="'+ids+'" value="'+esc(c.supplier||"")+'" placeholder="'+esc(s?s.name:"Missing")+'" title="'+esc(s?(s.src==="set"?"Set for this product only. Clear it to use the family supplier.":s.src==="family"?"From the family. Type to give this product its own supplier.":"From the "+s.src+". Type to set it on the catalog."):"No supplier yet. Set it on the family row, or type one for this product.")+'" style="width:140px;padding:4px 6px;font-size:13px'+(s?'':';border-color:var(--warn);background:var(--warn-soft)')+'"></td>'})()+
+              (function(){var s=catSupplier(c);return '<td>'+supSelect('data-cat-sup="'+ids+'" title="'+esc(s?(s.src==="set"?"Set for this product only. Pick the empty option to use the family supplier.":s.src==="family"?"From the family. Pick one to give this product its own supplier.":"From the "+s.src+". Pick one to set it on the catalog."):"No supplier yet. Set it on the family row, or pick one for this product.")+'"',c.supplier,s&&s.src!=="set"?s.name+" ("+(s.src==="family"?"family":s.src)+")":"Missing",'width:150px;padding:4px 6px;font-size:13px'+(s?'':';border-color:var(--warn);background:var(--warn-soft)'))+'</td>'})()+
               '<td>'+catSpecStatus(c).html+'</td><td class="small">'+(os.length?os.slice(0,2).map(function(o){return '<a href="#order-'+o.id+'">'+esc(o.po_number||o.title||"order")+'</a>'}).join(", ")+(os.length>2?" +"+(os.length-2):""):'<span class="muted">–</span>')+'</td>'+
               '<td class="actions"><button class="iconbtn" type="button" data-cat-editp="'+ids+'">Edit</button><button class="iconbtn del" type="button" data-cat-delp="'+ids+'">Delete</button></td></tr>'}).join(""))}).join("")+
       '</tbody></table></div>';
@@ -762,20 +769,18 @@ function bindCatalog(){
   var m=$("#catM");if(m)m.addEventListener("change",function(){ui.catMarket=m.value;ui.catFamily="";render()});
   var f=$("#catF");if(f)f.addEventListener("change",function(){ui.catFamily=f.value;render()});
   var ns=$("#catNS");if(ns)ns.addEventListener("change",function(){ui.catNoSpec=ns.checked;render()});
-  document.querySelectorAll("input[data-fam-sup]").forEach(function(inp){
+  document.querySelectorAll("select[data-fam-sup]").forEach(function(inp){var prev=inp.value;
     inp.addEventListener("click",function(ev){ev.stopPropagation()});
-    inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();inp.blur()}});
-    inp.addEventListener("change",async function(){var fam=inp.dataset.famSup,v=inp.value.trim()?knownName(inp.value.trim()):null;
+    inp.addEventListener("change",async function(){if(inp.value==="__new"&&!(await supPickNew(inp,prev)))return;var fam=inp.dataset.famSup,v=inp.value.trim()?knownName(inp.value.trim()):null;
       var m=Object.assign({},(S.settings||{}).family_suppliers||{});if(v)m[fam]=v;else delete m[fam];
       await api.settings(Object.assign({},S.settings||{},{family_suppliers:m}));await reload();
       var n=S.catalog.filter(function(c){return (c.family||"No family")===fam}).length;
       toast(v?fam+": "+v+" for "+plural(n,"product")+" (all markets)":"Family supplier cleared for "+fam,3500)});
   });
   var nsu=$("#catNSup");if(nsu)nsu.addEventListener("change",function(){ui.catNoSup=nsu.checked;render()});
-  document.querySelectorAll("input[data-cat-sup]").forEach(function(inp){
+  document.querySelectorAll("select[data-cat-sup]").forEach(function(inp){var prev=inp.value;
     inp.addEventListener("click",function(ev){ev.stopPropagation()});
-    inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();inp.blur()}});
-    inp.addEventListener("change",async function(){var ids=inp.dataset.catSup.split(","),rows=S.catalog.filter(function(x){return ids.indexOf(x.id)>=0}),c=rows[0];if(!c)return;var v=inp.value.trim();
+    inp.addEventListener("change",async function(){if(inp.value==="__new"&&!(await supPickNew(inp,prev)))return;var ids=inp.dataset.catSup.split(","),rows=S.catalog.filter(function(x){return ids.indexOf(x.id)>=0}),c=rows[0];if(!c)return;var v=inp.value.trim();
       if((v||null)===(c.supplier||null))return;var n=await setCatSupplier(rows,v||null,false);if(n)toast(v?"Supplier set: "+knownName(v)+(n>1?" ("+n+" markets)":""):"Supplier cleared")});
   });
 }
@@ -783,7 +788,7 @@ function catForm(c){
   return row('<label class="field">Market<select name="market">'+CAT_MARKETS.map(function(m){return '<option'+(c.market===m?' selected':'')+'>'+m+'</option>'}).join("")+'</select></label>',inputF("SKU","sku",c.sku,"text","required").replace('class="field"','class="field grow"'),'<label class="field">Brand<select name="brand">'+BRANDS.map(function(b){return '<option'+(c.brand===b?' selected':'')+'>'+b+'</option>'}).join("")+'</select></label>')+
     inputF("Product","product",c.product)+row(inputF("Family","family",c.family,"text",'list="catFamL"'),inputF("Series","series",c.series))+'<datalist id="catFamL">'+uniq(S.catalog.map(function(x){return x.family})).filter(Boolean).sort().map(function(x){return '<option value="'+esc(x)+'">'}).join("")+'</datalist>'+
     row(inputF("ASIN","asin",c.asin),inputF("FNSKU","fnsku",c.fnsku),inputF("Barcode","barcode",c.barcode))+
-    inputF("Supplier","supplier",c.supplier,"text",'list="catSupF" placeholder="'+esc((catSupplier(c)||{}).name||"")+'"')+'<datalist id="catSupF">'+supOptions()+'</datalist>'+
+    '<label class="field">Supplier'+supSelect('name="supplier"',c.supplier,(catSupplier(c)&&catSupplier(c).src!=="set")?catSupplier(c).name+" (from the "+catSupplier(c).src+")":"No supplier").replace('<option value="__new">Add a supplier…</option>','')+'</label>'+
     row('<label class="field">Status<select name="status"><option value="active">Active</option><option value="discontinued"'+(c.status==="discontinued"?' selected':'')+'>Discontinued</option></select></label>',inputF("Notes","notes",c.notes).replace('class="field"','class="field grow"'));
 }
 function editCatalog(id,preset){
