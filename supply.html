@@ -166,7 +166,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="inspector-access">Inspector access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 13 Dec, 23:30</span>
+      <span class="small" style="opacity:.7">Version 17 Dec, 11:15</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -344,7 +344,8 @@ function piCheck(o){
       out.push({lvl:"warn",t:"Line "+l.line_no+" "+l.sku+": PI price "+money(l.pi_price,cur)+" looks like a typo of "+money(sib.pi_price,cur)+" (line "+sib.line_no+", same item in another colour)."})});
   if(o.pi_total!=null&&o.pi_total!==""){
     var diff=r2(t.pi-o.pi_total);
-    if(Math.abs(diff)>0.009){
+    /* a PI total in whole dollars (US$120,553) is a rounded figure: a gap under $1 is just rounding */
+    if(Math.abs(diff)>0.009&&!(Math.abs(diff)<1&&+o.pi_total%1===0)){
       var hint="";var amounts=L.map(function(l){return {n:l.line_no,v:r2((l.pi_qty!=null?+l.pi_qty:+l.qty||0)*(+l.pi_price||0))}});
       for(var i=0;i<amounts.length&&!hint;i++){var s=0;for(var j=i;j<Math.min(i+4,amounts.length);j++){s=r2(s+amounts[j].v);if(Math.abs(s-Math.abs(diff))<0.01){hint=i===j?" That equals line "+amounts[i].n+".":" That equals lines "+amounts[i].n+"–"+amounts[j].n+".";break}}}
       out.unshift({lvl:"bad",t:"PI lines add up to "+money(t.pi,cur)+" but the PI states a total of "+money(o.pi_total,cur)+" (difference "+money(Math.abs(diff),cur)+")."+hint});
@@ -1344,7 +1345,7 @@ function parseDocLines(t){
   var rows=[],pos=0,n=1,skuRe="([A-Z]{1,6}-[A-Za-z0-9_\\-]+)";
   var amountRes=[
     /(\d[\d,]*)(?:\.00)?\s+ea\s+[\d,.]+\s+ea\s+(?:USD|US\$|\$)\s?([\d,]+\.\d{2,4})\s+([\d,]+\.\d\d)/y,
-    /(\d[\d,]*)\s+(?:(\d[\d,]*)\s+)?(?:USD|US\$|\$)\s?([\d,]+\.\d{2,4})\s+(?:USD|US\$|\$)\s?([\d,]+\.\d\d)/y
+    /(\d[\d,]*)\s+(?:(\d[\d,]*)\s+)?(?:USD|US\$|\$)\s?([\d,]+\.\d{2,4})\s+(?:USD|US\$|\$)\s?([\d,]+(?:\.\d\d)?)(?![\d.])/y
   ];
   while(n<1000){
     var m=new RegExp("(?:^|[^\\d.,$×x/])"+n+"\\s+"+skuRe,"g");m.lastIndex=pos;var mm=m.exec(t);if(!mm)break;
@@ -1353,11 +1354,13 @@ function parseDocLines(t){
     amountRes.forEach(function(re){var g=new RegExp(re.source,"g");g.lastIndex=after;var a=g.exec(t);if(a&&a.index<limit&&(!best||a.index<best.index))best=a});
     if(!best)break;
     var sku=mm[1].replace(/--+/g,"-").replace(/-$/,"");
-    var desc=cleanDesc(t.slice(after,best.index).replace(/\*[^*]*\*/g," ").replace(/\b\d{2}\/\d{2}\/\d{2,4}\b/g," "));
+    var desc=cleanDesc(t.slice(after,best.index).replace(/\*[^*]*\*/g," ").replace(/\b\d{2}\/\d{2}\/\d{2,4}\b/g," ")
+      .replace(/\bX0[0-9A-Z]{8}\b/g," ").replace(/\bB0[0-9A-Z]{8}\b/g," ").replace(/\s\d{4}-\d{1,2}-?\d{0,2}\s*$/," "));
     var q,pr,tot;
     if(best.length===4){q=money2(best[1]);pr=money2(best[2]);tot=money2(best[3])}
     else{pr=money2(best[3]);tot=money2(best[4]);var c1=money2(best[1]),c2=best[2]!=null?money2(best[2]):null;
-      var fits=function(x){return x!=null&&Math.abs(x*pr-tot)<0.02};
+      /* some PIs round the line total to whole dollars (US$962 for 90 x $10.69), so allow up to $1 there */
+      var tol=/\.\d\d$/.test(best[4])?0.02:1,fits=function(x){return x!=null&&Math.abs(x*pr-tot)<tol};
       q=c2!=null&&fits(c2)&&!fits(c1)?c2:fits(c1)?c1:(c2!=null?c2:c1)}
     rows.push({line_no:n,sku:sku,raw_sku:mm[1],description:desc,qty:q,unit_price:pr,total:tot});
     pos=best.index+best[0].length;n++;
@@ -1375,8 +1378,8 @@ function parseDocHeader(t){
   if(h.total==null){m=t.match(/G\.?\s*TOTAL\s*:?[^$]{0,120}\$\s*([\d,]+\.\d\d)/i);if(m)h.total=money2(m[1])}
   if(h.depositPct==null&&h.depPct==null){m=t.match(/(\d{1,2})\s*%\s*(?:deposit|down\s*payment|advance|after\s+signing|in\s+advance)/i);if(m){h.depositPct=+m[1];h.depPct=+m[1]}}
   if(!h.terms){m=t.match(/(T\/T\s+\d{1,2}\s*%[^.]{0,120}?(?:BL|B\/L|Bill of Lading|shipment|delivery)\b)/i);if(m)h.terms=m[1].replace(/\s+/g," ").trim()}
-  m=t.match(/deposit\s+(?:US\$|USD|\$)\s?([\d,]+\.\d\d)/i);if(m)h.deposit=money2(m[1]);
-  m=t.match(/balance\s*(?:payment)?\s+(?:US\$|USD|\$)\s?([\d,]+\.\d\d)/i);if(m)h.balance=money2(m[1]);
+  m=t.match(/deposit\s+(?:US\$|USD|\$)\s?([\d,]+(?:\.\d\d)?)/i);if(m)h.deposit=money2(m[1]);
+  m=t.match(/balance\s*(?:payment)?\s+(?:US\$|USD|\$)\s?([\d,]+(?:\.\d\d)?)/i);if(m)h.balance=money2(m[1]);
   m=t.match(/Payment Terms\s*:?\s*([^*]+)/i);if(m)h.terms=m[1].split(/\b(?:BLUE OCEAN PAYMENT|COMPANY NAME|ACCOUNT\s*NO|BANK\s*NAME|SWIFT|BENEFICIARY)\b/i)[0].replace(/[\s,;]+$/,"").trim();
   m=t.match(/(\d{1,2}(?:\.\d+)?)\s*%\s*(?:\(\s*(?:US\$|USD|\$)?[\d,.]+\s*\)\s*)?(?:deposit|down\s*payment)/i);if(m)h.depositPct=parseFloat(m[1]);
   m=t.match(/Order Date\s*:?\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);if(m){var y=m[3].length===2?"20"+m[3]:m[3];h.date=y+"-"+m[1].padStart(2,"0")+"-"+m[2].padStart(2,"0")}
