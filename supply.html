@@ -166,7 +166,7 @@ body.locked .app{grid-template-columns:1fr}
       <button class="linkbtn" type="button" data-act="inspector-access">Inspector access</button>
       <a class="linkbtn" href="bookkeeping.html" style="text-decoration:none">Switch to Bookkeeping</a>
       <button class="linkbtn" type="button" data-act="lock">Lock</button>
-      <span class="small" style="opacity:.7">Version 17 Dec, 17:40</span>
+      <span class="small" style="opacity:.7">Version 21 Dec, 16:00</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>
@@ -1601,10 +1601,15 @@ function parseSpecSheet(A,off){
         var raw=ctext(rr[skuCol]),prod=cols.product!=null?ctext(rr[cols.product]):"";
         if(!raw&&!prod){if(++empties>=2)break;continue}empties=0;
         if(!raw){if(prod&&prod.length<80&&!/^net weight|^\*/i.test(prod))out.sheetIssues.push("A product row has no SKU: "+prod);continue}
-        /* "EC-HDT-16M- 1012 - Brown" is one SKU: close the spaces around dashes before taking the first word ("YPC-SC-2040 N" -> "YPC-SC-2040") */
+        /* "EC-HDT-16M- 1012 - Brown" is one SKU: close the spaces around dashes before taking the first word */
         var rawS=raw.replace(/\s*-\s*/g,"-").replace(/\s+/g," ").trim();
         var sku=rawS.split(" ")[0];if(!/^[A-Za-z0-9][A-Za-z0-9_.\-]{2,}$/.test(sku)||!/\d/.test(sku))continue;
-        var row={sku:sku,skuNote:rawS!==sku?rawS.slice(sku.length).trim():"",cells:{}};
+        var note=rawS!==sku?rawS.slice(sku.length).trim():"";
+        /* "YPC-PP-4X15 N": the N marks the new SKU YPC-PP-4X15_N when the catalog has it (otherwise it stays a note) */
+        if(/^_?N$/i.test(note)&&typeof S!=="undefined"&&S.catalog){var withN=sku.replace(/_?N$/i,"")+"_N";
+          if(S.catalog.some(function(c){return normSku(c.sku)===normSku(withN)})){sku=withN;note=""}}
+        else if(/_N$/i.test(sku)===false&&typeof S!=="undefined"&&S.catalog&&!S.catalog.some(function(c){return normSku(c.sku)===normSku(sku)})&&S.catalog.some(function(c){return normSku(c.sku)===normSku(sku+"_N")})){sku=sku+"_N"}
+        var row={sku:sku,skuNote:note,cells:{}};
         SPEC_ROW_FIELDS.forEach(function(f){row.cells[f[0]]=cols[f[0]]!=null?addr(rj,cols[f[0]]):"no column"});
         SPEC_ROW_FIELDS.forEach(function(f){if(f[0]!=="fnsku")row[f[0]]=cols[f[0]]!=null?cval(rr[cols[f[0]]]):""});
         var fn=cols.fnsku!=null?ctext(rr[cols.fnsku]):"";if(/^X0[0-9A-Z]{8}$/i.test(fn))row.fnsku=fn.toUpperCase();else if(fn)row.barcode=fn;
