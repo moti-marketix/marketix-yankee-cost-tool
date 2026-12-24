@@ -672,13 +672,11 @@ function viewSales(){
     ["Ad spend ("+c.tacos+"% TACoS)",sum(ads),"#7A4FB0"],
     ["Marketix fee "+esc(y),sum(fee),"#C77B1A",c.comm+'% of revenue '+money(sum(fees.map(function(f){return f.base})))+' + '+c.adFee+'% of ad spend '+money(sum(fees.map(function(f){return f.adPart})))]].map(card).join("")+'</div>';
   var row=function(l,v,col,ind){return '<tr><td style="padding:2px 14px 2px '+(ind?'16px':'0')+';color:'+(ind?'#6B7480':'inherit')+'">'+(col?'<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+col+';margin-right:6px"></span>':'')+l+'</td><td style="text-align:right;padding:2px 0;font-variant-numeric:tabular-nums">'+v+'</td></tr>'};
-  h+=salesChart(ms,[{n:"Projected revenue",v:rev,col:"#2F5D8A"},{n:"Cash from Amazon",v:cash,col:"#1E7A45"},{n:"Marketix fee (paid next month)",v:fee,col:"#C77B1A"}],
+  h+=salesChart(ms,[{n:"Projected revenue",v:rev,col:"#2F5D8A"},{n:"Cash from Amazon",v:cash,col:"#1E7A45"},{n:"Ad spend ("+c.tacos+"%)",v:ads,col:"#7A4FB0"},{n:"Marketix fee (paid next month)",v:fee,col:"#C77B1A"}],
     ms.map(function(m,i){var f=fees[i];
       return '<div style="font-weight:600;margin-bottom:4px">'+esc(monthLabel(m))+'</div><table style="border-collapse:collapse;font-size:13px">'+row('Revenue',money(rev[i]),'#2F5D8A')+MKS.map(function(k){return row(k,mk[k][i]==null?'–':money(mk[k][i]),null,true)}).join("")+
         row('Ad spend ('+c.tacos+'%)',money(ads[i]),'#7A4FB0')+row('Cash from Amazon',money(cash[i])+(cashIn(m).act?' (actual)':''),'#1E7A45')+row('Marketix fee',money(f.total),'#C77B1A')+
         row(c.comm+'% of revenue',money(f.base),null,true)+row(c.adFee+'% of ad spend',money(f.adPart),null,true)+'<tr><td colspan="2" style="padding-top:2px;color:#6B7480;font-size:12px">Fee on '+esc(monthLabel(shiftMonth(m,-c.commLag)))+' sales</td></tr></table>'}));
-  h+='<div style="margin-top:16px"></div>'+salesChart(ms,[{n:"Ad spend ("+c.tacos+"% of revenue)",v:ads,col:"#7A4FB0"}],
-    ms.map(function(m,i){return '<div style="font-weight:600;margin-bottom:4px">'+esc(monthLabel(m))+'</div><table style="border-collapse:collapse;font-size:13px">'+row('Revenue',money(rev[i]),'#2F5D8A')+row('Ad spend ('+c.tacos+'%)',money(ads[i]),'#7A4FB0')+row(c.adFee+'% of ad spend',money(round2(ads[i]*c.adFee/100)),null,true)+'</table>'}));
   var noRev=ms.filter(function(m){return !revUsed(m)}).length;
   if(noRev===12)h+='<p style="margin:10px 0 0"><strong>No sales in the tool for '+esc(y)+' yet.</strong> Click <em>Import from Excel</em> and choose the Cash Flow Sales file.</p>';
   var inp=function(m,mk,br,field,val){return w?'<input type="number" step="0.01" min="0" class="salesin" data-sale="'+m+'|'+mk+'|'+br+'|'+field+'" value="'+(val==null?'':val)+'">':(val==null?'–':money(val))};
