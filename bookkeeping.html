@@ -630,9 +630,10 @@ function viewByMonth(){
 
 /* ---------- Sales forecast & cash flow ---------- */
 var SALES_COMBOS=[["US","Yankee"],["US","EVERCOVER"],["CA","Yankee"],["CA","EVERCOVER"],["EU","Yankee"],["EU","EVERCOVER"]];
-var CASH_DEFAULT={payout:42.8,payLag:2,comm:2.5,commLag:1};
+/* split: % of a sales month's payout that reaches the bank in that month, the next and the one after (Amazon settles every 14 days) */
+var CASH_DEFAULT={payout:42.8,split:[50,50,0],comm:2.5,commLag:1};
 function rowSale(r){return {id:r.id,month:r.month,market:r.market,brand:r.brand,revenue:numOrNull(r.revenue),actualRevenue:numOrNull(r.actual_revenue),actualPayout:numOrNull(r.actual_payout),payoutPct:numOrNull(r.payout_pct),note:r.note||""}}
-function cashCfg(){return Object.assign({},CASH_DEFAULT,S.cashflow||{})}
+function cashCfg(){var c=Object.assign({},CASH_DEFAULT,S.cashflow||{});if(!Array.isArray(c.split)||c.split.length!==3)c.split=CASH_DEFAULT.split.slice();return c}
 function saleRow(m,mk,br){return S.sales.find(function(s){return s.month===m&&s.market===mk&&s.brand===br})}
 function fcRev(m){return round2(S.sales.filter(function(s){return s.month===m&&s.market!=="ALL"}).reduce(function(t,s){return t+(+s.revenue||0)},0))}
 function actRow(m){return saleRow(m,"ALL","ALL")}
@@ -641,36 +642,42 @@ function revUsed(m){var a=actRow(m);return a&&a.actualRevenue!=null?a.actualReve
 /* estimated payout: each market/brand row at its plan payout % (from the import), or the default % */
 function fcPay(m){var c=cashCfg();return round2(S.sales.filter(function(s){return s.month===m&&s.market!=="ALL"}).reduce(function(t,s){return t+(+s.revenue||0)*(s.payoutPct!=null?s.payoutPct:c.payout)/100},0))}
 function monthPct(m){var f=fcRev(m);return f?fcPay(m)/f*100:cashCfg().payout}
-function payoutFor(salesMonth){var a=actRow(salesMonth);if(a&&a.actualPayout!=null)return {v:a.actualPayout,act:true};
+/* estimated payout earned by a sales month (actual gross at the month's payout %, else the forecast) */
+function payoutFor(salesMonth){var a=actRow(salesMonth);
   if(a&&a.actualRevenue!=null)return {v:round2(a.actualRevenue*monthPct(salesMonth)/100),act:false};return {v:fcPay(salesMonth),act:false}}
+/* cash reaching the bank in month m: actual deposits when entered, otherwise the split of recent months' payouts */
+function cashIn(m){var a=actRow(m),c=cashCfg();if(a&&a.actualPayout!=null)return {v:a.actualPayout,act:true,parts:[]};
+  var parts=c.split.map(function(w,k){var sm=shiftMonth(m,-k);return {sm:sm,w:+w||0,v:round2(payoutFor(sm).v*(+w||0)/100)}}).filter(function(x){return x.w>0});
+  return {v:round2(parts.reduce(function(t,x){return t+x.v},0)),act:false,parts:parts}}
 function salesMonths(y){var out=[];for(var i=1;i<=12;i++)out.push(y+"-"+String(i).padStart(2,"0"));return out}
 function salesYears(){var set={};set[YEAR]=1;S.sales.forEach(function(s){if(s.month)set[s.month.slice(0,4)]=1});return Object.keys(set).sort()}
 function viewSales(){
   var y=ui.salesYear||YEAR,ms=salesMonths(y),c=cashCfg(),w=S.canWrite;
   var combos=SALES_COMBOS.filter(function(x){return x[0]!=="EU"||x[1]==="Yankee"||S.sales.some(function(s){return s.market===x[0]&&s.brand===x[1]})});
-  var h='<h1>Sales &amp; cash flow</h1><p class="lede">Monthly gross sales (forecast, then actual) and what they mean for cash: the Amazon payout arrives '+c.payLag+' month'+(c.payLag===1?'':'s')+' after the sales month, and the Marketix commission ('+c.comm+'% of gross, all markets and brands) is paid '+c.commLag+' month'+(c.commLag===1?'':'s')+' after.</p>';
+  var h='<h1>Sales &amp; cash flow</h1><p class="lede">Monthly gross sales (forecast, then actual) and what they mean for cash: Amazon pays every 14 days, so each month\'s payout reaches the bank '+esc(c.split.map(function(w,k){return w>0?w+'% '+['the same month','the next month','two months later'][k]:''}).filter(Boolean).join(', '))+' (actual deposits replace this once entered), and the Marketix commission ('+c.comm+'% of gross, all markets and brands) is paid '+c.commLag+' month'+(c.commLag===1?'':'s')+' after.</p>';
   h+='<div class="toolbar">'+'<label class="field">Year<select id="salesY">'+salesYears().map(function(x){return '<option'+(x===y?' selected':'')+'>'+x+'</option>'}).join("")+'</select></label>'+
     (w?'<button class="btn ghost" type="button" data-act="sales-import">Import from Excel</button><button class="btn ghost" type="button" data-act="sales-template">Download template</button><button class="btn ghost" type="button" data-act="sales-settings">Cash-flow settings</button>':'')+'</div>';
+  var inp=function(m,mk,br,field,val){return w?'<input type="number" step="0.01" min="0" class="salesin" data-sale="'+m+'|'+mk+'|'+br+'|'+field+'" value="'+(val==null?'':val)+'" placeholder="0">':(val==null?'–':money(val))};
   /* cash flow */
   var run=0,tot={inA:0,comm:0,out:0,net:0};
-  var cf=ms.map(function(m){var sm=shiftMonth(m,-c.payLag),cmM=shiftMonth(m,-c.commLag),p=payoutFor(sm),comm=round2(revUsed(cmM)*c.comm/100),mt=monthTotals(m),out=mt.t,net=round2(p.v-comm-out);run=round2(run+net);
-    tot.inA+=p.v;tot.comm+=comm;tot.out+=out;tot.net+=net;return {m:m,sm:sm,cmM:cmM,p:p,comm:comm,out:out,outA:mt.a,net:net,run:run,noSales:!revUsed(sm)&&!p.act}});
-  var missing=cf.filter(function(r){return r.noSales}).map(function(r){return monthLabel(r.sm,true)});
-  h+='<h2 style="margin:18px 0 8px">Cash flow '+esc(y)+'</h2><div class="tablewrap"><table><thead><tr><th>Month</th><th class="num">Cash from Amazon</th><th>For sales of</th><th class="num">Marketix commission</th><th class="num">Supplier payments</th><th class="num">Net</th><th class="num">Running total</th></tr></thead><tbody>'+
-    cf.map(function(r){return '<tr><td>'+esc(monthLabel(r.m))+'</td><td class="num">'+(r.p.v?money(r.p.v):'<span class="muted">–</span>')+(r.p.act?' <span class="tag paid">Actual</span>':'')+'</td><td class="small muted">'+esc(monthLabel(r.sm,true))+'</td>'+
+  var cf=ms.map(function(m){var p=cashIn(m),cmM=shiftMonth(m,-c.commLag),comm=round2(revUsed(cmM)*c.comm/100),mt=monthTotals(m),out=mt.t,net=round2(p.v-comm-out);run=round2(run+net);
+    tot.inA+=p.v;tot.comm+=comm;tot.out+=out;tot.net+=net;return {m:m,cmM:cmM,p:p,comm:comm,out:out,outA:mt.a,net:net,run:run}});
+  var missing=[];cf.forEach(function(r){r.p.parts.forEach(function(x){if(!revUsed(x.sm))missing.push(monthLabel(x.sm,true))})});
+  h+='<h2 style="margin:18px 0 8px">Cash flow '+esc(y)+'</h2><div class="tablewrap"><table><thead><tr><th>Month</th><th class="num">Cash from Amazon</th><th>From</th><th class="num">Actual deposits</th><th class="num">Marketix commission</th><th class="num">Supplier payments</th><th class="num">Net</th><th class="num">Running total</th></tr></thead><tbody>'+
+    cf.map(function(r){return '<tr><td>'+esc(monthLabel(r.m))+'</td><td class="num">'+(r.p.v?money(r.p.v):'<span class="muted">–</span>')+(r.p.act?' <span class="tag paid">Actual</span>':'')+'</td><td class="small muted">'+(r.p.act?'Deposits received':esc(r.p.parts.map(function(x){return monthLabel(x.sm,true)+' '+x.w+'%'}).join(' · ')))+'</td>'+
+      '<td class="num">'+inp(r.m,"ALL","ALL","actualPayout",(actRow(r.m)||{}).actualPayout)+'</td>'+
       '<td class="num">'+(r.comm?money(-r.comm):'–')+'</td><td class="num" title="Paid '+esc(money(r.outA))+', plus open forecasts">'+(r.out?money(-r.out):'–')+'</td>'+
       '<td class="num"><strong style="color:'+(r.net<0?'#B3362A':'#1E7A45')+'">'+money(r.net)+'</strong></td><td class="num">'+money(r.run)+'</td></tr>'}).join("")+
-    '<tr class="sum"><td>Total</td><td class="num">'+money(round2(tot.inA))+'</td><td></td><td class="num">'+money(-round2(tot.comm))+'</td><td class="num">'+money(-round2(tot.out))+'</td><td class="num"><span>'+money(round2(tot.net))+'</span></td><td></td></tr></tbody></table></div>'+
-    '<p class="small muted" style="margin:6px 0 0">Cash from Amazon = gross sales × payout % (after Amazon fees, ads and shipping to Amazon): the plan\'s % per market and brand where imported, otherwise '+c.payout+'%. Once entered, the actual payout replaces it. Supplier payments = payments made plus open forecasts (PI deposits and balances, other expenses) in that month.'+(missing.length?' <strong>No sales entered yet for: '+esc(uniqArr(missing).join(", "))+'</strong>, so Amazon cash shows as 0 there.':'')+'</p>';
+    '<tr class="sum"><td>Total</td><td class="num">'+money(round2(tot.inA))+'</td><td></td><td></td><td class="num">'+money(-round2(tot.comm))+'</td><td class="num">'+money(-round2(tot.out))+'</td><td class="num"><span>'+money(round2(tot.net))+'</span></td><td></td></tr></tbody></table></div>'+
+    '<p class="small muted" style="margin:6px 0 0">Cash from Amazon = gross sales × payout % (after Amazon fees, ads and shipping to Amazon): the plan\'s % per market and brand where imported, otherwise '+c.payout+'%. Enter what Amazon actually deposited in a month (all marketplaces, in USD) and it replaces the estimate for that month. Supplier payments = payments made plus open forecasts (PI deposits and balances, other expenses) in that month.'+(missing.length?' <strong>No sales entered yet for: '+esc(uniqArr(missing).join(", "))+'</strong>, so Amazon cash shows as 0 there.':'')+'</p>';
   /* sales table */
-  var inp=function(m,mk,br,field,val){return w?'<input type="number" step="0.01" min="0" class="salesin" data-sale="'+m+'|'+mk+'|'+br+'|'+field+'" value="'+(val==null?'':val)+'" placeholder="0">':(val==null?'–':money(val))};
   var colT={};combos.forEach(function(x){colT[x.join("|")]=0});var tF=0,tA=0,tP=0,tE=0;
-  h+='<h2 style="margin:24px 0 8px">Gross sales '+esc(y)+'</h2><div class="tablewrap"><table class="salestbl"><thead><tr><th>Month</th>'+combos.map(function(x){return '<th class="num">'+esc(x[0]+' '+x[1])+'</th>'}).join("")+'<th class="num">Forecast total</th><th class="num">Actual gross</th><th class="num">Actual payout</th><th class="num">Est. payout</th><th class="num">Marketix '+c.comm+'%</th></tr></thead><tbody>'+
-    ms.map(function(m){var a=actRow(m)||{},f=fcRev(m);tF+=f;tA+=+a.actualRevenue||0;tP+=+a.actualPayout||0;
+  h+='<h2 style="margin:24px 0 8px">Gross sales '+esc(y)+'</h2><div class="tablewrap"><table class="salestbl"><thead><tr><th>Month</th>'+combos.map(function(x){return '<th class="num">'+esc(x[0]+' '+x[1])+'</th>'}).join("")+'<th class="num">Forecast total</th><th class="num">Actual gross</th><th class="num">Payout earned</th><th class="num">Marketix '+c.comm+'%</th></tr></thead><tbody>'+
+    ms.map(function(m){var a=actRow(m)||{},f=fcRev(m);tF+=f;tA+=+a.actualRevenue||0;
       return '<tr><td>'+esc(monthLabel(m))+'</td>'+combos.map(function(x){var r=saleRow(m,x[0],x[1]);colT[x.join("|")]+=r&&+r.revenue||0;return '<td class="num">'+inp(m,x[0],x[1],"revenue",r?r.revenue:null)+'</td>'}).join("")+
-        '<td class="num"><strong>'+(f?money(f):'–')+'</strong></td><td class="num">'+inp(m,"ALL","ALL","actualRevenue",a.actualRevenue)+'</td><td class="num">'+inp(m,"ALL","ALL","actualPayout",a.actualPayout)+'</td><td class="num">'+(function(){var p=payoutFor(m);tE+=p.v;return p.v?money(p.v)+' <span class="small muted">'+(revUsed(m)?(p.v/revUsed(m)*100).toFixed(1)+'%':'')+'</span>':'–'})()+'</td><td class="num">'+(revUsed(m)?money(round2(revUsed(m)*c.comm/100)):'–')+'</td></tr>'}).join("")+
-    '<tr class="sum"><td>Total</td>'+combos.map(function(x){return '<td class="num">'+money(round2(colT[x.join("|")]))+'</td>'}).join("")+'<td class="num"><span>'+money(round2(tF))+'</span></td><td class="num">'+(tA?money(round2(tA)):'–')+'</td><td class="num">'+(tP?money(round2(tP)):'–')+'</td><td class="num">'+money(round2(tE))+'</td><td class="num">'+money(round2(ms.reduce(function(t,m){return t+revUsed(m)*c.comm/100},0)))+'</td></tr></tbody></table></div>'+
-    '<p class="small muted" style="margin:6px 0 0">Type the forecast per market and brand; when a month closes, enter its actual gross and the payout Amazon sent for it. Actuals replace the forecast in the cash flow. Gross sales of December '+(+y-1)+' and earlier come from that year (switch the year to enter them).</p>';
+        '<td class="num"><strong>'+(f?money(f):'–')+'</strong></td><td class="num">'+inp(m,"ALL","ALL","actualRevenue",a.actualRevenue)+'</td><td class="num">'+(function(){var p=payoutFor(m);tE+=p.v;return p.v?money(p.v)+' <span class="small muted">'+(revUsed(m)?(p.v/revUsed(m)*100).toFixed(1)+'%':'')+'</span>':'–'})()+'</td><td class="num">'+(revUsed(m)?money(round2(revUsed(m)*c.comm/100)):'–')+'</td></tr>'}).join("")+
+    '<tr class="sum"><td>Total</td>'+combos.map(function(x){return '<td class="num">'+money(round2(colT[x.join("|")]))+'</td>'}).join("")+'<td class="num"><span>'+money(round2(tF))+'</span></td><td class="num">'+(tA?money(round2(tA)):'–')+'</td><td class="num">'+money(round2(tE))+'</td><td class="num">'+money(round2(ms.reduce(function(t,m){return t+revUsed(m)*c.comm/100},0)))+'</td></tr></tbody></table></div>'+
+    '<p class="small muted" style="margin:6px 0 0">Type the forecast per market and brand; when a month closes, enter its actual gross, which replaces the forecast. Payout earned = gross × payout %; it reaches the bank over the following weeks (see the split above). Gross sales of December '+(+y-1)+' and earlier come from that year (switch the year to enter them).</p>';
   return h;
 }
 function bindSales(){
@@ -691,11 +698,14 @@ async function salesSettings(){
   var fd=await openDialog("Cash-flow settings",
     '<label class="field">Amazon payout, % of gross sales<input name="payout" type="number" step="0.1" min="0" max="100" value="'+c.payout+'"></label>'+
     '<p class="small muted" style="margin:0">What reaches your bank after Amazon fees, ads and shipping to Amazon. The 2027 plan uses 42.8% (43.8% after the ads change).</p>'+
-    '<label class="field">Amazon pays, months after the sales month<input name="payLag" type="number" step="1" min="0" max="6" value="'+c.payLag+'"></label>'+
+    '<p style="margin:6px 0 0"><strong>When the payout reaches the bank</strong> (% of a month\'s payout; should add up to 100)</p><div style="display:flex;gap:10px">'+
+    ['Same month','Next month','2 months later'].map(function(l,k){return '<label class="field" style="flex:1">'+l+'<input name="sp'+k+'" type="number" step="1" min="0" max="100" value="'+c.split[k]+'"></label>'}).join("")+'</div>'+
     '<label class="field">Marketix commission, % of gross sales<input name="comm" type="number" step="0.1" min="0" max="100" value="'+c.comm+'"></label>'+
     '<label class="field">Commission paid, months after the sales month<input name="commLag" type="number" step="1" min="0" max="6" value="'+c.commLag+'"></label>',"Save");
   if(!fd)return;
-  var n={payout:+fd.get("payout"),payLag:Math.round(+fd.get("payLag")),comm:+fd.get("comm"),commLag:Math.round(+fd.get("commLag"))};
+  var sp=[0,1,2].map(function(k){return Math.max(0,+fd.get("sp"+k)||0)}),st=sp[0]+sp[1]+sp[2];if(!st){toast("The split needs at least one month above 0%.");return}
+  if(Math.abs(st-100)>0.01)sp=sp.map(function(x){return Math.round(x/st*1000)/10});
+  var n={payout:+fd.get("payout"),split:sp,comm:+fd.get("comm"),commLag:Math.round(+fd.get("commLag"))};
   await rpc("bk_save_cashflow",{c:n});await reload();toast("Settings saved");
 }
 function salesTemplate(){
@@ -703,7 +713,7 @@ function salesTemplate(){
   var y=ui.salesYear||YEAR,rows=[["Month","Market","Brand","Gross revenue"]];
   salesMonths(y).forEach(function(m){SALES_COMBOS.forEach(function(x){var r=saleRow(m,x[0],x[1]);rows.push([m,x[0],x[1],r&&r.revenue!=null?r.revenue:""])})});
   var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"Forecast "+y);
-  var act=[["Month","Actual gross revenue","Actual payout"]];salesMonths(y).forEach(function(m){var a=actRow(m)||{};act.push([m,a.actualRevenue!=null?a.actualRevenue:"",a.actualPayout!=null?a.actualPayout:""])});
+  var act=[["Month","Actual gross revenue","Amazon deposits received"]];salesMonths(y).forEach(function(m){var a=actRow(m)||{};act.push([m,a.actualRevenue!=null?a.actualRevenue:"",a.actualPayout!=null?a.actualPayout:""])});
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(act),"Actuals "+y);
   XLSX.writeFile(wb,"Sales forecast "+y+".xlsx");
 }
@@ -715,6 +725,7 @@ function parseMonth(v){
   if(v instanceof Date)return v.getFullYear()+"-"+String(v.getMonth()+1).padStart(2,"0");
   var s=String(v).trim(),m;
   if((m=s.match(/^(\d{4})[-\/.](\d{1,2})/)))return m[1]+"-"+String(+m[2]).padStart(2,"0");
+  if((m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/)))return m[3]+"-"+String(+m[1]).padStart(2,"0");
   if((m=s.match(/^(\d{1,2})[-\/.](\d{4})$/)))return m[2]+"-"+String(+m[1]).padStart(2,"0");
   var mi=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
   if((m=s.toLowerCase().match(/^([a-z]{3})[a-z]*[\s\-']*(\d{2,4})$/))&&mi.indexOf(m[1])>=0){var yy=+m[2];if(yy<100)yy+=2000;return yy+"-"+String(mi.indexOf(m[1])+1).padStart(2,"0")}
@@ -728,20 +739,23 @@ async function salesImport(){
   var wb;try{wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:false})}catch(e){toast("Couldn't read that file.");return}
   var fc={},fcP={},act={},skipped=0;
   wb.SheetNames.forEach(function(sn){var A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:""});
-    for(var hi=0;hi<Math.min(A.length,15);hi++){var H=(A[hi]||[]).map(function(x){return String(x).toLowerCase().trim()});var cm=H.findIndex(function(x){return /^month|^date|^period/.test(x)});if(cm<0)continue;
+    for(var hi=0;hi<Math.min(A.length,15);hi++){var H=(A[hi]||[]).map(function(x){return String(x).toLowerCase().trim()});var cDD=H.findIndex(function(x){return /(deposit|transfer|fund|disburs|payment).*date/.test(x)}),isDep=cDD>=0||/deposit|disburs|settlement|payment/i.test(sn);
+      var cm=cDD>=0?cDD:H.findIndex(function(x){return /^month|^date|^period/.test(x)});if(cm<0)continue;
       var cMk=H.findIndex(function(x){return /market|marketplace|country/.test(x)}),cBr=H.findIndex(function(x){return /brand/.test(x)});
       var cAR=H.findIndex(function(x){return /actual.*(gross|revenue|sales)/.test(x)}),cAP=H.findIndex(function(x){return /payout|cash|disburse/.test(x)&&!/%/.test(x)}),cPP=H.findIndex(function(x){return /payout|cash/.test(x)&&/%/.test(x)}),cR=H.findIndex(function(x,i){return i!==cAR&&/gross|revenue|sales/.test(x)&&!/units|qty/.test(x)});
       var isAct=/actual/i.test(sn)||cAR>=0;
+      var cDA=isDep?H.findIndex(function(x){return /amount|total|payout|disburs|deposit/.test(x)&&!/date|%|\bid\b|status|currency/.test(x)}):-1;if(isDep&&cDA<0)continue;
       for(var r=hi+1;r<A.length;r++){var row=A[r]||[],m=parseMonth(row[cm]);if(!m){if(row.some(function(x){return x!==""}))skipped++;continue}
         var num=function(i){var v=i>=0?row[i]:"";if(v===""||v==null)return null;var n=typeof v==="number"?v:parseFloat(String(v).replace(/[^0-9.\-]/g,""));return isNaN(n)?null:n};
-        if(isAct){var a=act[m]=act[m]||{r:null,p:null};var ar=num(cAR>=0?cAR:cR),ap=num(cAP);if(ar!=null)a.r=round2((a.r||0)+ar);if(ap!=null)a.p=round2((a.p||0)+ap)}
+        if(isDep){var dv=num(cDA);if(dv!=null){var ad=act[m]=act[m]||{r:null,p:null};ad.p=round2((ad.p||0)+dv)}}
+        else if(isAct){var a=act[m]=act[m]||{r:null,p:null};var ar=num(cAR>=0?cAR:cR),ap=num(cAP);if(ar!=null)a.r=round2((a.r||0)+ar);if(ap!=null)a.p=round2((a.p||0)+ap)}
         else{var v=num(cR);if(v==null)continue;var k=m+"|"+normMarket(cMk>=0?row[cMk]:"US")+"|"+normBrand(cBr>=0?row[cBr]:"Yankee");fc[k]=round2((fc[k]||0)+v);
           var pu=num(cAP);if(pu==null&&cPP>=0){var pc=num(cPP);if(pc!=null)pu=v*(pc>1?pc/100:pc)}if(pu!=null)fcP[k]=(fcP[k]||0)+pu}}
       break}});
   var fk=Object.keys(fc),ak=Object.keys(act);
   if(!fk.length&&!ak.length){toast("No months with revenue found. Use the template's columns: Month, Market, Brand, Gross revenue.",6000);return}
   var months=uniqArr(fk.map(function(k){return k.split("|")[0]}).concat(ak)).sort();
-  var ok=await openDialog("Import sales",'<p style="margin:0">'+esc(f.name)+': '+(fk.length?plural(fk.length,"forecast line"):"")+(fk.length&&ak.length?" and ":"")+(ak.length?plural(ak.length,"month")+" of actuals":"")+', '+esc(monthLabel(months[0]))+' to '+esc(monthLabel(months[months.length-1]))+'.</p>'+
+  var ok=await openDialog("Import sales",'<p style="margin:0">'+esc(f.name)+': '+(fk.length?plural(fk.length,"forecast line"):"")+(fk.length&&ak.length?" and ":"")+(ak.length?plural(ak.length,"month")+" of actuals or deposits":"")+', '+esc(monthLabel(months[0]))+' to '+esc(monthLabel(months[months.length-1]))+'.</p>'+
     '<p class="small muted" style="margin:0">Months in the file replace what\'s in the tool for the same market and brand. Other months stay as they are.'+(skipped?' '+plural(skipped,"row")+' without a month were skipped.':'')+'</p>',"Import");
   if(!ok)return;
   toast("Importing…",30000);
