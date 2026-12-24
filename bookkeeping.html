@@ -669,8 +669,7 @@ function viewSales(){
   h+='<div class="cards" style="display:flex;gap:12px;flex-wrap:wrap;margin:14px 0">'+[
     ["Projected revenue "+esc(y),sum(rev),"#2F5D8A",MKS.map(function(k){return k+' '+money(sum(mk[k].map(function(v){return v||0})))}).join(' · ')],
     ["Cash from Amazon "+esc(y),sum(cash),"#1E7A45"],
-    ["Ad spend ("+c.tacos+"% TACoS)",sum(ads),"#7A4FB0"],
-    ["Marketix fee "+esc(y),sum(fee),"#C77B1A",c.comm+'% of revenue '+money(sum(fees.map(function(f){return f.base})))+' + '+c.adFee+'% of ad spend '+money(sum(fees.map(function(f){return f.adPart})))]].map(card).join("")+'</div>';
+    ["Ad spend ("+c.tacos+"% TACoS)",sum(ads),"#7A4FB0"]].map(card).join("")+'</div>';
   var row=function(l,v,col,ind){return '<tr><td style="padding:2px 14px 2px '+(ind?'16px':'0')+';color:'+(ind?'#6B7480':'inherit')+'">'+(col?'<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+col+';margin-right:6px"></span>':'')+l+'</td><td style="text-align:right;padding:2px 0;font-variant-numeric:tabular-nums">'+v+'</td></tr>'};
   h+=salesChart(ms,[{n:"Projected revenue",v:rev,col:"#2F5D8A"},{n:"Cash from Amazon",v:cash,col:"#1E7A45"},{n:"Ad spend ("+c.tacos+"%)",v:ads,col:"#7A4FB0"},{n:"Marketix fee (paid next month)",v:fee,col:"#C77B1A"}],
     ms.map(function(m,i){var f=fees[i];
