@@ -658,7 +658,7 @@ function viewSales(){
   var h='<h1>Sales &amp; cash flow</h1><p class="lede">Monthly gross sales (forecast, then actual) and what they mean for cash: Amazon cash in a month = that month\'s gross sales × the month\'s cash %, taken from what Amazon actually deposited in 2025–2026 (actual deposits replace it once entered), and the Marketix commission ('+c.comm+'% of gross, all markets and brands) is paid '+c.commLag+' month'+(c.commLag===1?'':'s')+' after.</p>';
   h+='<div class="toolbar">'+'<label class="field">Year<select id="salesY">'+salesYears().map(function(x){return '<option'+(x===y?' selected':'')+'>'+x+'</option>'}).join("")+'</select></label>'+
     (w?'<button class="btn ghost" type="button" data-act="sales-import">Import from Excel</button><button class="btn ghost" type="button" data-act="sales-template">Download template</button><button class="btn ghost" type="button" data-act="sales-settings">Cash-flow settings</button>':'')+'</div>';
-  var inp=function(m,mk,br,field,val){return w?'<input type="number" step="0.01" min="0" class="salesin" data-sale="'+m+'|'+mk+'|'+br+'|'+field+'" value="'+(val==null?'':val)+'" placeholder="0">':(val==null?'–':money(val))};
+  var inp=function(m,mk,br,field,val){return w?'<input type="number" step="0.01" min="0" class="salesin" data-sale="'+m+'|'+mk+'|'+br+'|'+field+'" value="'+(val==null?'':val)+'">':(val==null?'–':money(val))};
   /* cash flow */
   var run=0,tot={inA:0,comm:0,out:0,net:0};
   var cf=ms.map(function(m){var p=cashIn(m),cmM=shiftMonth(m,-c.commLag),comm=round2(revUsed(cmM)*c.comm/100),mt=monthTotals(m),out=mt.t,net=round2(p.v-comm-out);run=round2(run+net);
