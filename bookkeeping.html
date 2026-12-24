@@ -633,7 +633,7 @@ var SALES_COMBOS=[["US","Yankee"],["US","EVERCOVER"],["CA","Yankee"],["CA","EVER
 /* cash profile: Amazon deposits in a calendar month as % of that month's gross sales, from actual 2025-2026 US deposits ÷ US gross.
    It already includes fees, ads, inbound shipping/placement deducted from the balance and the 14-day payout cycle. */
 var CASH_PROFILE=[46.2,18.5,7.2,7.5,18.1,34.3,45.6,7.8,51.3,67.1,79.6,74.5];
-var CASH_DEFAULT={payout:42.8,profile:CASH_PROFILE,comm:2.5,commLag:1};
+var CASH_DEFAULT={payout:42.8,profile:CASH_PROFILE,comm:2.5,commLag:1,tacos:11,adFee:2};
 function rowSale(r){return {id:r.id,month:r.month,market:r.market,brand:r.brand,revenue:numOrNull(r.revenue),actualRevenue:numOrNull(r.actual_revenue),actualPayout:numOrNull(r.actual_payout),payoutPct:numOrNull(r.payout_pct),note:r.note||""}}
 function cashCfg(){var c=Object.assign({},CASH_DEFAULT,S.cashflow||{});if(!Array.isArray(c.profile)||c.profile.length!==12)c.profile=CASH_PROFILE.slice();return c}
 function saleRow(m,mk,br){return S.sales.find(function(s){return s.month===m&&s.market===mk&&s.brand===br})}
@@ -653,6 +653,7 @@ function cashIn(m){var a=actRow(m),c=cashCfg();if(a&&a.actualPayout!=null)return
 function salesMonths(y){var out=[];for(var i=1;i<=12;i++)out.push(y+"-"+String(i).padStart(2,"0"));return out}
 function salesYears(){var set={};set[YEAR]=1;S.sales.forEach(function(s){if(s.month)set[s.month.slice(0,4)]=1});return Object.keys(set).sort()}
 function viewSales(){
+  window.__salesTips={};
   var y=ui.salesYear||YEAR,ms=salesMonths(y),c=cashCfg(),w=S.canWrite;
   var combos=SALES_COMBOS.filter(function(x){return x[0]!=="EU"||x[1]==="Yankee"||S.sales.some(function(s){return s.market===x[0]&&s.brand===x[1]})});
   var h='<h1>Sales &amp; cash flow</h1><p class="lede">Projected revenue, the cash Amazon sends for it, and the Marketix '+c.comm+'% fee paid the month after.</p>';
@@ -675,6 +676,16 @@ function viewSales(){
     ms.map(function(m,i){var p=cashIn(m);return '<tr><td>'+esc(monthLabel(m))+'</td>'+MKS.map(function(k){var v=mk[k][i];return '<td class="num">'+(v?money(v):'–')+'</td>'}).join("")+'<td class="num"><strong>'+(rev[i]?money(rev[i]):'–')+'</strong></td><td class="num">'+(cash[i]?money(cash[i]):'–')+(p.act?' <span class="tag paid">Actual</span>':'')+'</td><td class="num">'+inp(m,"ALL","ALL","actualPayout",(actRow(m)||{}).actualPayout)+'</td><td class="num">'+(fee[i]?money(fee[i]):'–')+'</td></tr>'}).join("")+
     '<tr class="sum"><td>Total</td>'+MKS.map(function(k){return '<td class="num">'+money(sum(mk[k].map(function(v){return v||0})))+'</td>'}).join("")+'<td class="num">'+money(sum(rev))+'</td><td class="num">'+money(sum(cash))+'</td><td></td><td class="num">'+money(sum(fee))+'</td></tr></tbody></table></div>'+
     '<p class="small muted" style="margin:6px 0 0">Cash from Amazon = revenue × a cash % per calendar month, from Amazon\'s actual 2025–2026 deposits (low in spring and August when stock goes in, high September–December). Type what Amazon actually deposited to replace the estimate. The fee is '+c.comm+'% of the previous month\'s revenue.</p>';
+  /* ad spend: TACoS % of revenue, and a % of ad spend */
+  var ads=rev.map(function(v){return round2(v*c.tacos/100)}),adf=ads.map(function(v){return round2(v*c.adFee/100)});
+  h+='<h2 style="margin:28px 0 8px">Ad spend '+esc(y)+'</h2><div class="cards" style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 14px">'+[["Ad spend ("+c.tacos+"% TACoS)",sum(ads),"#7A4FB0"],[c.adFee+"% of ad spend",sum(adf),"#C0392B"]].map(function(x){return '<div style="flex:1;min-width:180px;border:1px solid #E3E6EA;border-radius:10px;padding:12px 16px;background:#fff"><div class="small muted"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+x[2]+';margin-right:6px"></span>'+esc(x[0])+'</div><div style="font-size:22px;font-weight:600;margin-top:4px">'+money(x[1])+'</div></div>'}).join("")+'</div>';
+  h+=salesChart(ms,[{n:"Ad spend ("+c.tacos+"% of revenue)",v:ads,col:"#7A4FB0"},{n:c.adFee+"% of ad spend",v:adf,col:"#C0392B"}],
+    ms.map(function(m,i){var row=function(l,v,col){return '<tr><td style="padding:2px 14px 2px 0">'+(col?'<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+col+';margin-right:6px"></span>':'')+l+'</td><td style="text-align:right;padding:2px 0;font-variant-numeric:tabular-nums">'+v+'</td></tr>'};
+      return '<div style="font-weight:600;margin-bottom:4px">'+esc(monthLabel(m))+'</div><table style="border-collapse:collapse;font-size:13px">'+row('Revenue',money(rev[i]))+row('Ad spend ('+c.tacos+'%)',money(ads[i]),'#7A4FB0')+row(c.adFee+'% of ad spend',money(adf[i]),'#C0392B')+'</table>'}));
+  h+='<div class="tablewrap" style="margin-top:16px"><table><thead><tr><th>Month</th><th class="num">Revenue</th><th class="num">Ad spend ('+c.tacos+'%)</th><th class="num">'+c.adFee+'% of ad spend</th></tr></thead><tbody>'+
+    ms.map(function(m,i){return '<tr><td>'+esc(monthLabel(m))+'</td><td class="num">'+(rev[i]?money(rev[i]):'–')+'</td><td class="num">'+(ads[i]?money(ads[i]):'–')+'</td><td class="num">'+(adf[i]?money(adf[i]):'–')+'</td></tr>'}).join("")+
+    '<tr class="sum"><td>Total</td><td class="num">'+money(sum(rev))+'</td><td class="num">'+money(sum(ads))+'</td><td class="num">'+money(sum(adf))+'</td></tr></tbody></table></div>'+
+    '<p class="small muted" style="margin:6px 0 0">Ad spend = revenue × '+c.tacos+'% (TACoS). Both percentages can be changed in Cash-flow settings.</p>';
   /* sales table */
   h+='<details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">Edit sales by market and brand</summary>';
   var colT={};combos.forEach(function(x){colT[x.join("|")]=0});var tF=0,tA=0,tP=0,tE=0;
@@ -699,20 +710,19 @@ function salesChart(ms,series,tips){
   ms.forEach(function(m,i){g+='<text x="'+X(i)+'" y="'+(H-10)+'" text-anchor="middle" font-size="12" fill="#6B7480">'+esc(monthLabel(m,true).slice(0,3))+'</text>'});
   series.forEach(function(s){g+='<polyline fill="none" stroke="'+s.col+'" stroke-width="2.5" stroke-linejoin="round" points="'+s.v.map(function(v,i){return X(i)+','+Y(v)}).join(' ')+'"/>'+
     s.v.map(function(v,i){return '<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3.5" fill="'+s.col+'" pointer-events="none"/>'}).join("")});
-  var cw=(W-l-r)/ms.length;g+='<line id="salesGuide" x1="0" x2="0" y1="'+t+'" y2="'+(H-b)+'" stroke="#9AA3AD" stroke-dasharray="3 3" visibility="hidden"/>';
+  var cw=(W-l-r)/ms.length;g+='<line class="salesGuide" x1="0" x2="0" y1="'+t+'" y2="'+(H-b)+'" stroke="#9AA3AD" stroke-dasharray="3 3" visibility="hidden"/>';
   ms.forEach(function(m,i){g+='<rect data-tip="'+i+'" data-x="'+X(i)+'" x="'+(l+cw*i)+'" y="'+t+'" width="'+cw+'" height="'+(H-t-b)+'" fill="transparent" style="cursor:crosshair"/>'});
-  window.__salesTips=tips||[];
-  return '<div id="salesChartBox" style="position:relative;border:1px solid #E3E6EA;border-radius:10px;background:#fff;padding:12px 12px 6px"><div id="salesTip" style="position:absolute;display:none;pointer-events:none;background:#fff;border:1px solid #D5DAE0;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.12);padding:10px 12px;z-index:5;min-width:210px"></div><div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:0 0 6px 8px">'+series.map(function(s){return '<span><span style="display:inline-block;width:14px;height:3px;background:'+s.col+';vertical-align:middle;margin-right:6px"></span>'+esc(s.n)+'</span>'}).join("")+'</div>'+
+  window.__salesTips=window.__salesTips||{};var cid="sc"+Object.keys(window.__salesTips).length;window.__salesTips[cid]=tips||[];
+  return '<div class="salesChartBox" data-cid="'+cid+'" style="position:relative;border:1px solid #E3E6EA;border-radius:10px;background:#fff;padding:12px 12px 6px"><div class="salesTip" style="position:absolute;display:none;pointer-events:none;background:#fff;border:1px solid #D5DAE0;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.12);padding:10px 12px;z-index:5;min-width:210px"></div><div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:0 0 6px 8px">'+series.map(function(s){return '<span><span style="display:inline-block;width:14px;height:3px;background:'+s.col+';vertical-align:middle;margin-right:6px"></span>'+esc(s.n)+'</span>'}).join("")+'</div>'+
     '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Revenue, Amazon cash and Marketix fee by month">'+g+'</svg></div>';
 }
 function bindSales(){
-  var box=$("#salesChartBox"),tip=$("#salesTip"),guide=$("#salesGuide");
-  if(box){var svg=box.querySelector("svg");
+  document.querySelectorAll(".salesChartBox").forEach(function(box){var tip=box.querySelector(".salesTip"),guide=box.querySelector(".salesGuide"),tips=window.__salesTips[box.dataset.cid]||[],svg=box.querySelector("svg");
     svg.addEventListener("mousemove",function(ev){var rc=ev.target.closest&&ev.target.closest("rect[data-tip]");if(!rc){tip.style.display="none";guide.setAttribute("visibility","hidden");return}
-      var i=+rc.dataset.tip;tip.innerHTML=window.__salesTips[i]||"";tip.style.display="block";guide.setAttribute("x1",rc.dataset.x);guide.setAttribute("x2",rc.dataset.x);guide.setAttribute("visibility","visible");
+      var i=+rc.dataset.tip;tip.innerHTML=tips[i]||"";tip.style.display="block";guide.setAttribute("x1",rc.dataset.x);guide.setAttribute("x2",rc.dataset.x);guide.setAttribute("visibility","visible");
       var br=box.getBoundingClientRect(),x=ev.clientX-br.left+16,yy=ev.clientY-br.top+12;if(x+tip.offsetWidth>br.width-8)x=ev.clientX-br.left-tip.offsetWidth-16;if(yy+tip.offsetHeight>br.height)yy=Math.max(4,br.height-tip.offsetHeight-4);
       tip.style.left=x+"px";tip.style.top=yy+"px"});
-    svg.addEventListener("mouseleave",function(){tip.style.display="none";guide.setAttribute("visibility","hidden")})}
+    svg.addEventListener("mouseleave",function(){tip.style.display="none";guide.setAttribute("visibility","hidden")})});
   var ys=$("#salesY");if(ys)ys.addEventListener("change",function(){ui.salesYear=ys.value;render()});
   document.querySelectorAll("input[data-sale]").forEach(function(inp){
     inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();inp.blur()}});
@@ -752,10 +762,11 @@ async function salesSettings(){
     MONTHS.map(function(l,k){return '<label class="field" style="margin:0">'+esc(String(l).slice(0,3))+'<input name="pf'+k+'" type="number" step="0.1" min="0" max="200" value="'+c.profile[k]+'"></label>'}).join("")+'</div>'+
     '<p style="margin:0"><button type="button" class="btn ghost" data-act="sales-profile-reset">Reset to the calculated values</button></p>'+
     '<label class="field">Marketix commission, % of gross sales<input name="comm" type="number" step="0.1" min="0" max="100" value="'+c.comm+'"></label>'+
-    '<label class="field">Commission paid, months after the sales month<input name="commLag" type="number" step="1" min="0" max="6" value="'+c.commLag+'"></label>',"Save");
+    '<label class="field">Commission paid, months after the sales month<input name="commLag" type="number" step="1" min="0" max="6" value="'+c.commLag+'"></label>'+
+    '<div style="display:flex;gap:10px"><label class="field" style="flex:1">Ad spend, % of revenue (TACoS)<input name="tacos" type="number" step="0.1" min="0" max="100" value="'+c.tacos+'"></label><label class="field" style="flex:1">% of ad spend<input name="adFee" type="number" step="0.1" min="0" max="100" value="'+c.adFee+'"></label></div>',"Save");
   if(!fd)return;
   var pf=[];for(var k=0;k<12;k++)pf.push(Math.max(0,+fd.get("pf"+k)||0));
-  var n={payout:+fd.get("payout"),profile:pf,comm:+fd.get("comm"),commLag:Math.round(+fd.get("commLag"))};
+  var n={payout:+fd.get("payout"),profile:pf,comm:+fd.get("comm"),commLag:Math.round(+fd.get("commLag")),tacos:+fd.get("tacos"),adFee:+fd.get("adFee")};
   await rpc("bk_save_cashflow",{c:n});await reload();toast("Settings saved");
 }
 function salesTemplate(){
