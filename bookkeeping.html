@@ -656,36 +656,36 @@ function viewSales(){
   window.__salesTips={};
   var y=ui.salesYear||YEAR,ms=salesMonths(y),c=cashCfg(),w=S.canWrite;
   var combos=SALES_COMBOS.filter(function(x){return x[0]!=="EU"||x[1]==="Yankee"||S.sales.some(function(s){return s.market===x[0]&&s.brand===x[1]})});
-  var h='<h1>Sales &amp; cash flow</h1><p class="lede">Projected revenue, the cash Amazon sends for it, and the Marketix '+c.comm+'% fee paid the month after.</p>';
+  var h='<h1>Sales &amp; cash flow</h1><p class="lede">Projected revenue, ad spend, the cash Amazon sends, and the Marketix fee ('+c.comm+'% of revenue + '+c.adFee+'% of ad spend) paid the month after.</p>';
   h+='<div class="toolbar">'+'<label class="field">Year<select id="salesY">'+salesYears().map(function(x){return '<option'+(x===y?' selected':'')+'>'+x+'</option>'}).join("")+'</select></label>'+
     (w?'<button class="btn" type="button" data-act="sales-fee-fc">'+(S.forecasts.some(function(f){return /^Marketix fee/.test(f.note)&&f.month.slice(0,4)===y})?'Update':'Add')+' Marketix fee to forecast</button><button class="btn ghost" type="button" data-act="sales-import">Import from Excel</button><button class="btn ghost" type="button" data-act="sales-template">Download template</button><button class="btn ghost" type="button" data-act="sales-settings">Cash-flow settings</button>':'')+'</div>';
   var inp=function(m,mk,br,field,val){return w?'<input type="number" step="0.01" min="0" class="salesin" data-sale="'+m+'|'+mk+'|'+br+'|'+field+'" value="'+(val==null?'':val)+'">':(val==null?'–':money(val))};
   /* chart: revenue, Amazon cash, Marketix fee (on the previous month's revenue) */
-  var rev=ms.map(revUsed),cash=ms.map(function(m){return cashIn(m).v}),fee=ms.map(function(m){return round2(revUsed(shiftMonth(m,-c.commLag))*c.comm/100)});
+  var rev=ms.map(revUsed),cash=ms.map(function(m){return cashIn(m).v}),ads=rev.map(function(v){return round2(v*c.tacos/100)});
+  var fees=ms.map(function(m){return mxFee(shiftMonth(m,-c.commLag))}),fee=fees.map(function(f){return f.total});
   var sum=function(a){return round2(a.reduce(function(t,x){return t+x},0))};
   var MKS=["US","CA","EU"],mk={};MKS.forEach(function(k){mk[k]=ms.map(function(m){return mkRev(m,k)})});
-  h+='<div class="cards" style="display:flex;gap:12px;flex-wrap:wrap;margin:14px 0">'+[["Projected revenue",sum(rev),"#2F5D8A"],["Cash from Amazon",sum(cash),"#1E7A45"],["Marketix fee",sum(fee),"#C77B1A"]].map(function(x){return '<div style="flex:1;min-width:180px;border:1px solid #E3E6EA;border-radius:10px;padding:12px 16px;background:#fff"><div class="small muted"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+x[2]+';margin-right:6px"></span>'+x[0]+' '+esc(y)+'</div><div style="font-size:22px;font-weight:600;margin-top:4px">'+money(x[1])+'</div>'+(x[0]==="Projected revenue"?'<div class="small muted" style="margin-top:2px">'+MKS.map(function(k){return k+' '+money(sum(mk[k].map(function(v){return v||0})))}).join(' · ')+'</div>':'')+'</div>'}).join("")+'</div>';
-  h+=salesChart(ms,[{n:"Projected revenue",v:rev,col:"#2F5D8A"},{n:"Cash from Amazon",v:cash,col:"#1E7A45"},{n:"Marketix fee ("+c.comm+"%, paid next month)",v:fee,col:"#C77B1A"}],
-    ms.map(function(m,i){var row=function(l,v,col,ind){return '<tr><td style="padding:2px 14px 2px '+(ind?'16px':'0')+';color:'+(ind?'#6B7480':'inherit')+'">'+(col?'<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+col+';margin-right:6px"></span>':'')+l+'</td><td style="text-align:right;padding:2px 0;font-variant-numeric:tabular-nums">'+v+'</td></tr>'};
+  var card=function(x){return '<div style="flex:1;min-width:180px;border:1px solid #E3E6EA;border-radius:10px;padding:12px 16px;background:#fff"><div class="small muted"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+x[2]+';margin-right:6px"></span>'+x[0]+'</div><div style="font-size:22px;font-weight:600;margin-top:4px">'+money(x[1])+'</div>'+(x[3]?'<div class="small muted" style="margin-top:2px">'+x[3]+'</div>':'')+'</div>'};
+  h+='<div class="cards" style="display:flex;gap:12px;flex-wrap:wrap;margin:14px 0">'+[
+    ["Projected revenue "+esc(y),sum(rev),"#2F5D8A",MKS.map(function(k){return k+' '+money(sum(mk[k].map(function(v){return v||0})))}).join(' · ')],
+    ["Cash from Amazon "+esc(y),sum(cash),"#1E7A45"],
+    ["Ad spend ("+c.tacos+"% TACoS)",sum(ads),"#7A4FB0"],
+    ["Marketix fee "+esc(y),sum(fee),"#C77B1A",c.comm+'% of revenue '+money(sum(fees.map(function(f){return f.base})))+' + '+c.adFee+'% of ad spend '+money(sum(fees.map(function(f){return f.adPart})))]].map(card).join("")+'</div>';
+  var row=function(l,v,col,ind){return '<tr><td style="padding:2px 14px 2px '+(ind?'16px':'0')+';color:'+(ind?'#6B7480':'inherit')+'">'+(col?'<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+col+';margin-right:6px"></span>':'')+l+'</td><td style="text-align:right;padding:2px 0;font-variant-numeric:tabular-nums">'+v+'</td></tr>'};
+  h+=salesChart(ms,[{n:"Projected revenue",v:rev,col:"#2F5D8A"},{n:"Cash from Amazon",v:cash,col:"#1E7A45"},{n:"Marketix fee (paid next month)",v:fee,col:"#C77B1A"}],
+    ms.map(function(m,i){var f=fees[i];
       return '<div style="font-weight:600;margin-bottom:4px">'+esc(monthLabel(m))+'</div><table style="border-collapse:collapse;font-size:13px">'+row('Revenue',money(rev[i]),'#2F5D8A')+MKS.map(function(k){return row(k,mk[k][i]==null?'–':money(mk[k][i]),null,true)}).join("")+
-        row('Cash from Amazon',money(cash[i])+(cashIn(m).act?' (actual)':''),'#1E7A45')+row('Marketix fee',money(fee[i]),'#C77B1A')+'<tr><td colspan="2" style="padding-top:2px;color:#6B7480;font-size:12px">Fee on '+esc(monthLabel(shiftMonth(m,-c.commLag)))+' revenue</td></tr></table>'}));
+        row('Ad spend ('+c.tacos+'%)',money(ads[i]),'#7A4FB0')+row('Cash from Amazon',money(cash[i])+(cashIn(m).act?' (actual)':''),'#1E7A45')+row('Marketix fee',money(f.total),'#C77B1A')+
+        row(c.comm+'% of revenue',money(f.base),null,true)+row(c.adFee+'% of ad spend',money(f.adPart),null,true)+'<tr><td colspan="2" style="padding-top:2px;color:#6B7480;font-size:12px">Fee on '+esc(monthLabel(shiftMonth(m,-c.commLag)))+' sales</td></tr></table>'}));
+  h+='<div style="margin-top:16px"></div>'+salesChart(ms,[{n:"Ad spend ("+c.tacos+"% of revenue)",v:ads,col:"#7A4FB0"}],
+    ms.map(function(m,i){return '<div style="font-weight:600;margin-bottom:4px">'+esc(monthLabel(m))+'</div><table style="border-collapse:collapse;font-size:13px">'+row('Revenue',money(rev[i]),'#2F5D8A')+row('Ad spend ('+c.tacos+'%)',money(ads[i]),'#7A4FB0')+row(c.adFee+'% of ad spend',money(round2(ads[i]*c.adFee/100)),null,true)+'</table>'}));
   var noRev=ms.filter(function(m){return !revUsed(m)}).length;
   if(noRev===12)h+='<p style="margin:10px 0 0"><strong>No sales in the tool for '+esc(y)+' yet.</strong> Click <em>Import from Excel</em> and choose the Cash Flow Sales file.</p>';
   var inp=function(m,mk,br,field,val){return w?'<input type="number" step="0.01" min="0" class="salesin" data-sale="'+m+'|'+mk+'|'+br+'|'+field+'" value="'+(val==null?'':val)+'">':(val==null?'–':money(val))};
-  h+='<div class="tablewrap" style="margin-top:16px"><table><thead><tr><th>Month</th><th class="num">US</th><th class="num">CA</th><th class="num">EU</th><th class="num">Total revenue</th><th class="num">Cash from Amazon</th><th class="num">Actual deposits</th><th class="num">Marketix fee</th></tr></thead><tbody>'+
-    ms.map(function(m,i){var p=cashIn(m);return '<tr><td>'+esc(monthLabel(m))+'</td>'+MKS.map(function(k){var v=mk[k][i];return '<td class="num">'+(v?money(v):'–')+'</td>'}).join("")+'<td class="num"><strong>'+(rev[i]?money(rev[i]):'–')+'</strong></td><td class="num">'+(cash[i]?money(cash[i]):'–')+(p.act?' <span class="tag paid">Actual</span>':'')+'</td><td class="num">'+inp(m,"ALL","ALL","actualPayout",(actRow(m)||{}).actualPayout)+'</td><td class="num">'+(fee[i]?money(fee[i]):'–')+'</td></tr>'}).join("")+
-    '<tr class="sum"><td>Total</td>'+MKS.map(function(k){return '<td class="num">'+money(sum(mk[k].map(function(v){return v||0})))+'</td>'}).join("")+'<td class="num">'+money(sum(rev))+'</td><td class="num">'+money(sum(cash))+'</td><td></td><td class="num">'+money(sum(fee))+'</td></tr></tbody></table></div>'+
-    '<p class="small muted" style="margin:6px 0 0">Cash from Amazon = revenue × a cash % per calendar month, from Amazon\'s actual 2025–2026 deposits (low in spring and August when stock goes in, high September–December). Type what Amazon actually deposited to replace the estimate. The fee is '+c.comm+'% of the previous month\'s revenue.</p>';
-  /* ad spend: TACoS % of revenue, and a % of ad spend */
-  var ads=rev.map(function(v){return round2(v*c.tacos/100)}),adf=ads.map(function(v){return round2(v*c.adFee/100)});
-  h+='<h2 style="margin:28px 0 8px">Ad spend '+esc(y)+'</h2><div class="cards" style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 14px">'+[["Ad spend ("+c.tacos+"% TACoS)",sum(ads),"#7A4FB0"],[c.adFee+"% of ad spend",sum(adf),"#C0392B"]].map(function(x){return '<div style="flex:1;min-width:180px;border:1px solid #E3E6EA;border-radius:10px;padding:12px 16px;background:#fff"><div class="small muted"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+x[2]+';margin-right:6px"></span>'+esc(x[0])+'</div><div style="font-size:22px;font-weight:600;margin-top:4px">'+money(x[1])+'</div></div>'}).join("")+'</div>';
-  h+=salesChart(ms,[{n:"Ad spend ("+c.tacos+"% of revenue)",v:ads,col:"#7A4FB0"},{n:c.adFee+"% of ad spend",v:adf,col:"#C0392B"}],
-    ms.map(function(m,i){var row=function(l,v,col){return '<tr><td style="padding:2px 14px 2px 0">'+(col?'<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+col+';margin-right:6px"></span>':'')+l+'</td><td style="text-align:right;padding:2px 0;font-variant-numeric:tabular-nums">'+v+'</td></tr>'};
-      return '<div style="font-weight:600;margin-bottom:4px">'+esc(monthLabel(m))+'</div><table style="border-collapse:collapse;font-size:13px">'+row('Revenue',money(rev[i]))+row('Ad spend ('+c.tacos+'%)',money(ads[i]),'#7A4FB0')+row(c.adFee+'% of ad spend',money(adf[i]),'#C0392B')+'</table>'}));
-  h+='<div class="tablewrap" style="margin-top:16px"><table><thead><tr><th>Month</th><th class="num">Revenue</th><th class="num">Ad spend ('+c.tacos+'%)</th><th class="num">'+c.adFee+'% of ad spend</th></tr></thead><tbody>'+
-    ms.map(function(m,i){return '<tr><td>'+esc(monthLabel(m))+'</td><td class="num">'+(rev[i]?money(rev[i]):'–')+'</td><td class="num">'+(ads[i]?money(ads[i]):'–')+'</td><td class="num">'+(adf[i]?money(adf[i]):'–')+'</td></tr>'}).join("")+
-    '<tr class="sum"><td>Total</td><td class="num">'+money(sum(rev))+'</td><td class="num">'+money(sum(ads))+'</td><td class="num">'+money(sum(adf))+'</td></tr></tbody></table></div>'+
-    '<p class="small muted" style="margin:6px 0 0">Ad spend = revenue × '+c.tacos+'% (TACoS). Both percentages can be changed in Cash-flow settings.</p>';
+  h+='<div class="tablewrap" style="margin-top:16px"><table><thead><tr><th>Month</th><th class="num">US</th><th class="num">CA</th><th class="num">EU</th><th class="num">Total revenue</th><th class="num">Ad spend ('+c.tacos+'%)</th><th class="num">Cash from Amazon</th><th class="num">Actual deposits</th><th class="num">Marketix fee</th></tr></thead><tbody>'+
+    ms.map(function(m,i){var p=cashIn(m);return '<tr><td>'+esc(monthLabel(m))+'</td>'+MKS.map(function(k){var v=mk[k][i];return '<td class="num">'+(v?money(v):'–')+'</td>'}).join("")+'<td class="num"><strong>'+(rev[i]?money(rev[i]):'–')+'</strong></td><td class="num">'+(ads[i]?money(ads[i]):'–')+'</td><td class="num">'+(cash[i]?money(cash[i]):'–')+(p.act?' <span class="tag paid">Actual</span>':'')+'</td><td class="num">'+inp(m,"ALL","ALL","actualPayout",(actRow(m)||{}).actualPayout)+'</td><td class="num" title="'+esc(c.comm+'% of revenue '+money(fees[i].base)+' + '+c.adFee+'% of ad spend '+money(fees[i].adPart))+'">'+(fee[i]?money(fee[i]):'–')+'</td></tr>'}).join("")+
+    '<tr class="sum"><td>Total</td>'+MKS.map(function(k){return '<td class="num">'+money(sum(mk[k].map(function(v){return v||0})))+'</td>'}).join("")+'<td class="num">'+money(sum(rev))+'</td><td class="num">'+money(sum(ads))+'</td><td class="num">'+money(sum(cash))+'</td><td></td><td class="num">'+money(sum(fee))+'</td></tr></tbody></table></div>'+
+    '<p class="small muted" style="margin:6px 0 0">Ad spend = revenue × '+c.tacos+'% (TACoS). Cash from Amazon = revenue × a cash % per calendar month, from Amazon\'s actual 2025–2026 deposits (low in spring and August when stock goes in, high September–December); type what Amazon actually deposited to replace the estimate. Marketix fee = '+c.comm+'% of revenue + '+c.adFee+'% of ad spend, paid the month after. Percentages can be changed in Cash-flow settings.</p>';
   /* sales table */
   h+='<details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">Edit sales by market and brand</summary>';
   var colT={};combos.forEach(function(x){colT[x.join("|")]=0});var tF=0,tA=0,tP=0,tE=0;
@@ -698,6 +698,8 @@ function viewSales(){
   h+='</details>';
   return h;
 }
+/* Marketix fee earned by a sales month: comm% of revenue + adFee% of ad spend (tacos% of revenue) */
+function mxFee(sm){var c=cashCfg(),r=revUsed(sm),base=round2(r*c.comm/100),adPart=round2(r*c.tacos/100*c.adFee/100);return {base:base,adPart:adPart,total:round2(base+adPart)}}
 /* revenue of a market in a month: the forecast per market, scaled to the actual total when one is entered */
 function mkRev(m,k){var f=fcRev(m),v=round2(S.sales.filter(function(s){return s.month===m&&s.market===k}).reduce(function(t,s){return t+(+s.revenue||0)},0));
   if(!f)return null;var a=actRow(m);return a&&a.actualRevenue!=null?round2(v*a.actualRevenue/f):v}
@@ -737,17 +739,17 @@ async function saveSale(m,mk,br,field,v){
 }
 async function salesFeeToForecast(){
   var y=ui.salesYear||YEAR,c=cashCfg();
-  var items=salesMonths(y).map(function(m){var sm=shiftMonth(m,-c.commLag);return {month:m,sm:sm,amount:round2(revUsed(sm)*c.comm/100)}}).filter(function(x){return x.amount>0});
+  var items=salesMonths(y).map(function(m){var sm=shiftMonth(m,-c.commLag),f=mxFee(sm);return {month:m,sm:sm,amount:f.total}}).filter(function(x){return x.amount>0});
   if(!items.length){toast("No revenue to calculate the fee from.");return}
   var sup=S.suppliers.find(function(x){return /^marketix\b/i.test(x.name)});
   var ex=S.forecasts.filter(function(f){return /^Marketix fee/.test(f.note)&&f.month.slice(0,4)===y});
   var paid=ex.filter(function(f){return f.status==="paid"}).length,tot=round2(items.reduce(function(t,x){return t+x.amount},0));
-  var ok=await openDialog("Marketix fee in the forecast",'<p style="margin:0">'+plural(items.length,"monthly forecast")+' for '+esc(sup?sup.name:'Marketix')+' in '+esc(y)+', '+money(tot)+' in total: '+c.comm+'% of the previous month\'s revenue.</p>'+
+  var ok=await openDialog("Marketix fee in the forecast",'<p style="margin:0">'+plural(items.length,"monthly forecast")+' for '+esc(sup?sup.name:'Marketix')+' in '+esc(y)+', '+money(tot)+' in total: '+c.comm+'% of the previous month\'s revenue plus '+c.adFee+'% of its ad spend ('+c.tacos+'% of revenue).</p>'+
     '<p class="small muted" style="margin:0">'+(sup?'':'A supplier called Marketix will be added. ')+(ex.length?'Marketix fee forecasts already in '+esc(y)+' are updated to the new amounts'+(paid?'; the '+paid+' already paid stay as they are':'')+'.':'You can edit or pay them under Forecast like any other.')+'</p>',ex.length?"Update forecast":"Add to forecast");
   if(!ok)return;
   if(!sup){var ins=await db.insert("bk_suppliers",[{name:"Marketix",category:"Management fee",contact:"",notes:"Added from Sales & cash flow",createdAt:Date.now()}]);sup={id:ins[0].id,name:"Marketix"}}
   var add=[];
-  for(var it of items){var note="Marketix fee "+c.comm+"% on "+monthLabel(it.sm)+" revenue",f=ex.find(function(x){return x.month===it.month});
+  for(var it of items){var note="Marketix fee "+c.comm+"% of "+monthLabel(it.sm)+" revenue + "+c.adFee+"% of its ad spend",f=ex.find(function(x){return x.month===it.month});
     if(f){if(f.status!=="paid")await db.update("bk_forecasts",f.id,{amount:it.amount,note:note,supplierId:sup.id})}
     else add.push({month:it.month,supplierId:sup.id,amount:it.amount,note:note,status:"open"})}
   if(add.length)await db.insert("bk_forecasts",add);
