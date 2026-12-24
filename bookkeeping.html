@@ -667,7 +667,7 @@ function viewSales(){
   var MKS=["US","CA","EU"],mk={};MKS.forEach(function(k){mk[k]=ms.map(function(m){return mkRev(m,k)})});
   var card=function(x){return '<div style="flex:1;min-width:180px;border:1px solid #E3E6EA;border-radius:10px;padding:12px 16px;background:#fff"><div class="small muted"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+x[2]+';margin-right:6px"></span>'+x[0]+'</div><div style="font-size:22px;font-weight:600;margin-top:4px">'+money(x[1])+'</div>'+(x[3]?'<div class="small muted" style="margin-top:2px">'+x[3]+'</div>':'')+'</div>'};
   h+='<div class="cards" style="display:flex;gap:12px;flex-wrap:wrap;margin:14px 0">'+[
-    ["Projected revenue "+esc(y),sum(rev),"#2F5D8A",MKS.map(function(k){return k+' '+money(sum(mk[k].map(function(v){return v||0})))}).join(' · ')],
+    ["Projected revenue "+esc(y),sum(rev),"#2F5D8A",!MKS.some(function(k){return mk[k].some(function(v){return v})})?"":MKS.map(function(k){return k+' '+money(sum(mk[k].map(function(v){return v||0})))}).join(' · ')],
     ["Cash from Amazon "+esc(y),sum(cash),"#1E7A45"],
     ["Ad spend ("+c.tacos+"% TACoS)",sum(ads),"#7A4FB0"]].map(card).join("")+'</div>';
   var row=function(l,v,col,ind){return '<tr><td style="padding:2px 14px 2px '+(ind?'16px':'0')+';color:'+(ind?'#6B7480':'inherit')+'">'+(col?'<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+col+';margin-right:6px"></span>':'')+l+'</td><td style="text-align:right;padding:2px 0;font-variant-numeric:tabular-nums">'+v+'</td></tr>'};
@@ -683,6 +683,16 @@ function viewSales(){
     ms.map(function(m,i){var p=cashIn(m);return '<tr><td>'+esc(monthLabel(m))+'</td>'+MKS.map(function(k){var v=mk[k][i];return '<td class="num">'+(v?money(v):'–')+'</td>'}).join("")+'<td class="num"><strong>'+(rev[i]?money(rev[i]):'–')+'</strong></td><td class="num">'+(ads[i]?money(ads[i]):'–')+'</td><td class="num">'+(cash[i]?money(cash[i]):'–')+(p.act?' <span class="tag paid">Actual</span>':'')+'</td><td class="num">'+inp(m,"ALL","ALL","actualPayout",(actRow(m)||{}).actualPayout)+'</td><td class="num" title="'+esc(c.comm+'% of revenue '+money(fees[i].base)+' + '+c.adFee+'% of ad spend '+money(fees[i].adPart))+'">'+(fee[i]?money(fee[i]):'–')+'</td></tr>'}).join("")+
     '<tr class="sum"><td>Total</td>'+MKS.map(function(k){return '<td class="num">'+money(sum(mk[k].map(function(v){return v||0})))+'</td>'}).join("")+'<td class="num">'+money(sum(rev))+'</td><td class="num">'+money(sum(ads))+'</td><td class="num">'+money(sum(cash))+'</td><td></td><td class="num">'+money(sum(fee))+'</td></tr></tbody></table></div>'+
     '<p class="small muted" style="margin:6px 0 0">Ad spend = revenue × '+c.tacos+'% (TACoS). Cash from Amazon = revenue × a cash % per calendar month, from Amazon\'s actual 2025–2026 deposits (low in spring and August when stock goes in, high September–December); type what Amazon actually deposited to replace the estimate. Marketix fee = '+c.comm+'% of revenue + '+c.adFee+'% of ad spend, paid the month after. Percentages can be changed in Cash-flow settings.</p>';
+  /* year over year: Amazon US cash by month (actual US deposits, projected = US revenue × cash %) */
+  var usCash=function(m){var r=saleRow(m,"US","ALL");if(r&&r.actualPayout!=null)return {v:r.actualPayout,act:true};var v=mkRev(m,"US");return {v:v?round2(v*(+c.profile[+m.slice(5,7)-1]||0)/100):0,act:false}};
+  var yrs=[String(+y-2),String(+y-1),y],YC=["#A8B3BF","#5B7FA6","#1E7A45"];
+  var yser=yrs.map(function(yy,j){var mm=salesMonths(yy),vals=mm.map(usCash);return {yy:yy,vals:vals,n:yy+(vals.every(function(x){return x.act||!x.v})&&vals.some(function(x){return x.act})?' actual':vals.some(function(x){return x.act})?' (actual + projected)':' projected'),v:vals.map(function(x){return x.v}),col:YC[j]}}).filter(function(s2){return s2.v.some(function(x){return x})});
+  if(yser.length){
+    h+='<h2 style="margin:28px 0 8px">Amazon US cash, year over year</h2><div class="cards" style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 14px">'+yser.map(function(s2){return card([esc(s2.n),sum(s2.v),s2.col])}).join("")+'</div>';
+    h+=salesChart(ms,yser.map(function(s2){return {n:s2.n,v:s2.v,col:s2.col}}),
+      ms.map(function(m,i){return '<div style="font-weight:600;margin-bottom:4px">'+esc(monthLabel(m).split(' ')[0])+'</div><table style="border-collapse:collapse;font-size:13px">'+yser.map(function(s2){return row(s2.yy+(s2.vals[i].act?' actual':' projected'),money(s2.v[i]),s2.col)}).join("")+'</table>'}));
+    h+='<p class="small muted" style="margin:6px 0 0">US only, the market with deposit history. Actual = what Amazon US deposited; projected = US revenue × the month\'s cash %. Canada and EU are not included here.</p>';
+  }
   /* sales table */
   h+='<details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">Edit sales by market and brand</summary>';
   var colT={};combos.forEach(function(x){colT[x.join("|")]=0});var tF=0,tA=0,tP=0,tE=0;
