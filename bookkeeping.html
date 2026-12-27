@@ -241,7 +241,7 @@ body.locked #view>p.muted:only-child,body.locked #view>p.muted:only-child::befor
 /* ---------- state ---------- */
 var S = { suppliers:[], expenses:[], forecasts:[], pis:[], sales:[], cashflow:null, settings:{currency:"USD",localCurrency:"ILS"}, ready:{s:false,e:false,c:false,f:false}, canWrite:true, mode:"pending" };
 var YEAR = "2027"; // the year this ledger is built for
-var ui = { trOpen:{}, view:"summary", fSupplier:"", fMonth:"", fQuery:"", supYear:YEAR, monYear:YEAR, fcYear:YEAR, fcShow:"all", fcSel:{}, salesYear:YEAR };
+var ui = { trOpen:{}, view:"summary", fSupplier:"", fMonth:"", fQuery:"", supYear:YEAR, monYear:YEAR, fcYear:YEAR, fcShow:"all", fcSup:"", fcSel:{}, salesYear:YEAR };
 var store = null;
 
 /* ---------- helpers ---------- */
@@ -995,9 +995,12 @@ function viewForecast(){
       '<button class="btn" type="submit">Add forecast</button></div></form>';
   }
   h+='<div class="toolbar">'+yearSelect("fcYear",ui.fcYear,true)+
-     '<label class="field">Show<select id="fcShow"><option value="all"'+(ui.fcShow==="all"?' selected':'')+'>Open and paid</option><option value="open"'+(ui.fcShow==="open"?' selected':'')+'>Open only</option></select></label></div>';
+     '<label class="field">Show<select id="fcShow"><option value="all"'+(ui.fcShow==="all"?' selected':'')+'>Open and paid</option><option value="open"'+(ui.fcShow==="open"?' selected':'')+'>Open only</option></select></label>'+
+     (function(){var ids={};S.forecasts.forEach(function(f){ids[f.supplierId||""]=1});var opts=Object.keys(ids).map(function(id){return {id:id,n:fcName(id)}}).sort(function(a,b){return a.n.localeCompare(b.n)});
+       if(ui.fcSup&&!ids[ui.fcSup])ui.fcSup="";
+       return '<label class="field">Supplier<select id="fcSup"><option value="">All suppliers</option>'+opts.map(function(o){return '<option value="'+esc(o.id)+'"'+(o.id===ui.fcSup?' selected':'')+'>'+esc(o.n)+'</option>'}).join("")+'</select></label>'})()+'</div>';
   var yr=inYear(ui.fcYear);
-  var list=S.forecasts.filter(function(f){return yr(lmF(f))&&(ui.fcShow==="all"||f.status!=="paid")}).sort(function(a,b){return a.month.localeCompare(b.month)||fcName(a.supplierId).localeCompare(fcName(b.supplierId))});
+  var list=S.forecasts.filter(function(f){return yr(lmF(f))&&(ui.fcShow==="all"||f.status!=="paid")&&(!ui.fcSup||(f.supplierId||"")===ui.fcSup)}).sort(function(a,b){return a.month.localeCompare(b.month)||fcName(a.supplierId).localeCompare(fcName(b.supplierId))});
   if(!list.length)return h+'<div class="panel">'+emptyBlock(ui.fcShow==="all"?"No forecasts for this period.":"No open forecasts for this period.")+'</div>';
   var openTot=0,openN=0,fcTot=0,paidTot=0,paidN=0,diffTot=0;
   var selF=S.forecasts.filter(function(f){return ui.fcSel[f.id]&&f.status!=="paid"});
@@ -1214,6 +1217,7 @@ function bindView(){
     var btn=pf.querySelector("button[type=submit]");btn.disabled=true;
     addPi(d).then(function(){toast("PI added. Deposit and balance are on Forecast.")}).catch(function(){}).finally(function(){btn.disabled=false});
   });}
+  var fsp=$("#fcSup",v);if(fsp)fsp.addEventListener("change",function(){ui.fcSup=fsp.value;render()});
   var fsh=$("#fcShow",v);if(fsh)fsh.addEventListener("change",function(){ui.fcShow=fsh.value;render()});
   var fy=$("#fcYear",v);if(fy)fy.addEventListener("change",function(){ui.fcYear=fy.value;render()});
   var sy=$("#supYear",v);if(sy)sy.addEventListener("change",function(){ui.supYear=sy.value;render()});
