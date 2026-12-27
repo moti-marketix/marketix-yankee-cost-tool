@@ -7,7 +7,7 @@
 <title>Elight supplier portal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
@@ -161,6 +161,43 @@ body.locked .app{grid-template-columns:1fr}
 .steps li.cur span{font-weight:700}
 .steps li small{display:block;font-size:12px;color:var(--muted,#6b736c)}
 tr.click{cursor:pointer}
+/* ===== Yankee brand layer (design only): blue #2078E4, gold #E5A724 / #FFC751, black, white;
+   extended heavy uppercase headings (Archivo Expanded as a web-safe stand-in for PP Monument Extended), grotesk body ===== */
+:root{
+  --y-blue:#2078E4; --y-blue-dark:#1660BC; --y-gold:#E5A724; --y-gold-light:#FFC751; --y-black:#111418;
+  --bg:#F3F6FB; --surface:#FFFFFF; --ink:#111418; --muted:#5A6576; --rule:#D3DCE8; --rule-soft:#E6ECF5;
+  --accent:#2078E4; --accent-ink:#FFFFFF; --accent-soft:#DDEAFB; --bar:#2078E4;
+  --font:"Archivo", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0C1320;--surface:#131C2B;--ink:#E6ECF5;--muted:#97A5BA;--rule:#283651;--rule-soft:#1B2639;--accent:#5BA0F0;--accent-ink:#0B1220;--accent-soft:#1A2E4C;--bar:#5BA0F0}
+}
+:root[data-theme="dark"]{--bg:#0C1320;--surface:#131C2B;--ink:#E6ECF5;--muted:#97A5BA;--rule:#283651;--rule-soft:#1B2639;--accent:#5BA0F0;--accent-ink:#0B1220;--accent-soft:#1A2E4C;--bar:#5BA0F0}
+body{font-family:var(--font)}
+h1,.brand,.hero-num{font-family:var(--font);font-stretch:125%;font-weight:900;text-transform:uppercase;letter-spacing:.01em}
+h1{position:relative;padding-bottom:12px;margin-bottom:12px}
+h1::after{content:"";position:absolute;left:0;bottom:0;width:72px;height:5px;background:var(--y-gold)}
+h2{font-stretch:112%;font-weight:800;text-transform:uppercase;letter-spacing:.02em}
+dialog h2{font-stretch:112%}
+/* side bar: Yankee blue band */
+.nav{background:var(--y-blue);border-right:0;color:#fff}
+.nav .brand,.nav .brand small{color:#fff}
+.nav .brand small{font-stretch:100%;font-weight:500;text-transform:none;letter-spacing:0;opacity:.85}
+.nav a{color:#fff;border-radius:0;font-stretch:108%}
+.nav a:hover{background:rgba(255,255,255,.14)}
+.nav a[aria-current="page"]{background:var(--y-gold);color:var(--y-black);font-weight:700}
+.nav-foot{color:rgba(255,255,255,.85)}
+.nav .linkbtn,.nav-foot a,.nav-foot .linkbtn{color:#fff}
+/* buttons: square, wide uppercase; primary in gold like the site's Shop now */
+.btn{border-radius:0;font-stretch:112%;text-transform:uppercase;letter-spacing:.03em;font-weight:700;font-size:13px;background:var(--y-gold);border-color:var(--y-gold);color:var(--y-black)}
+.btn:hover{background:var(--y-gold-light);border-color:var(--y-gold-light)}
+.btn.ghost{background:transparent;border-color:var(--accent);color:var(--accent)}
+.btn.ghost:hover{background:var(--accent-soft)}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.small{font-size:11px}
+/* surfaces: crisper, squarer */
+.panel,.card,.tablewrap,dialog,.field input,.field select,.field textarea{border-radius:2px}
+th{text-transform:uppercase;letter-spacing:.04em;font-size:12px;font-stretch:108%}
 </style>
 </head>
 <body>
@@ -170,7 +207,7 @@ tr.click{cursor:pointer}
     <ul id="navList"></ul>
     <div class="nav-foot">
       <button class="linkbtn" type="button" data-act="lock" id="lockBtn" style="display:none">Lock</button>
-      <span class="small" style="opacity:.7">View only · Version 21 Dec, 16:00</span>
+      <span class="small" style="opacity:.7">View only · Version 27 Dec, 10:30</span>
     </div>
   </nav>
   <main id="view"><p class="muted">Loading…</p></main>

@@ -6,7 +6,7 @@
 <title>Elight Bookkeeping</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
@@ -166,6 +166,43 @@ body.auth .app{grid-template-columns:1fr}
 .login{max-width:420px;margin:12vh auto 0}
 tr.grp td{background:var(--rule-soft,#eef2ee)}
 tr.sub td{font-size:13.5px}
+/* ===== Yankee brand layer (design only): blue #2078E4, gold #E5A724 / #FFC751, black, white;
+   extended heavy uppercase headings (Archivo Expanded as a web-safe stand-in for PP Monument Extended), grotesk body ===== */
+:root{
+  --y-blue:#2078E4; --y-blue-dark:#1660BC; --y-gold:#E5A724; --y-gold-light:#FFC751; --y-black:#111418;
+  --bg:#F3F6FB; --surface:#FFFFFF; --ink:#111418; --muted:#5A6576; --rule:#D3DCE8; --rule-soft:#E6ECF5;
+  --accent:#2078E4; --accent-ink:#FFFFFF; --accent-soft:#DDEAFB; --bar:#2078E4;
+  --font:"Archivo", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0C1320;--surface:#131C2B;--ink:#E6ECF5;--muted:#97A5BA;--rule:#283651;--rule-soft:#1B2639;--accent:#5BA0F0;--accent-ink:#0B1220;--accent-soft:#1A2E4C;--bar:#5BA0F0}
+}
+:root[data-theme="dark"]{--bg:#0C1320;--surface:#131C2B;--ink:#E6ECF5;--muted:#97A5BA;--rule:#283651;--rule-soft:#1B2639;--accent:#5BA0F0;--accent-ink:#0B1220;--accent-soft:#1A2E4C;--bar:#5BA0F0}
+body{font-family:var(--font)}
+h1,.brand,.hero-num{font-family:var(--font);font-stretch:125%;font-weight:900;text-transform:uppercase;letter-spacing:.01em}
+h1{position:relative;padding-bottom:12px;margin-bottom:12px}
+h1::after{content:"";position:absolute;left:0;bottom:0;width:72px;height:5px;background:var(--y-gold)}
+h2{font-stretch:112%;font-weight:800;text-transform:uppercase;letter-spacing:.02em}
+dialog h2{font-stretch:112%}
+/* side bar: Yankee blue band */
+.nav{background:var(--y-blue);border-right:0;color:#fff}
+.nav .brand,.nav .brand small{color:#fff}
+.nav .brand small{font-stretch:100%;font-weight:500;text-transform:none;letter-spacing:0;opacity:.85}
+.nav a{color:#fff;border-radius:0;font-stretch:108%}
+.nav a:hover{background:rgba(255,255,255,.14)}
+.nav a[aria-current="page"]{background:var(--y-gold);color:var(--y-black);font-weight:700}
+.nav-foot{color:rgba(255,255,255,.85)}
+.nav .linkbtn,.nav-foot a,.nav-foot .linkbtn{color:#fff}
+/* buttons: square, wide uppercase; primary in gold like the site's Shop now */
+.btn{border-radius:0;font-stretch:112%;text-transform:uppercase;letter-spacing:.03em;font-weight:700;font-size:13px;background:var(--y-gold);border-color:var(--y-gold);color:var(--y-black)}
+.btn:hover{background:var(--y-gold-light);border-color:var(--y-gold-light)}
+.btn.ghost{background:transparent;border-color:var(--accent);color:var(--accent)}
+.btn.ghost:hover{background:var(--accent-soft)}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.small{font-size:11px}
+/* surfaces: crisper, squarer */
+.panel,.card,.tablewrap,dialog,.field input,.field select,.field textarea{border-radius:2px}
+th{text-transform:uppercase;letter-spacing:.04em;font-size:12px;font-stretch:108%}
 </style>
 </head>
 <body>
@@ -667,14 +704,14 @@ function viewSales(){
   var MKS=["US","CA","EU"],mk={};MKS.forEach(function(k){mk[k]=ms.map(function(m){return mkRev(m,k)})});
   var card=function(x){return '<div style="flex:1;min-width:180px;border:1px solid #E3E6EA;border-radius:10px;padding:12px 16px;background:#fff"><div class="small muted"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+x[2]+';margin-right:6px"></span>'+x[0]+'</div><div style="font-size:22px;font-weight:600;margin-top:4px">'+money(x[1])+'</div>'+(x[3]?'<div class="small muted" style="margin-top:2px">'+x[3]+'</div>':'')+'</div>'};
   h+='<div class="cards" style="display:flex;gap:12px;flex-wrap:wrap;margin:14px 0">'+[
-    ["Projected revenue "+esc(y),sum(rev),"#2F5D8A",!MKS.some(function(k){return mk[k].some(function(v){return v})})?"":MKS.map(function(k){return k+' '+money(sum(mk[k].map(function(v){return v||0})))}).join(' · ')],
+    ["Projected revenue "+esc(y),sum(rev),"#2078E4",!MKS.some(function(k){return mk[k].some(function(v){return v})})?"":MKS.map(function(k){return k+' '+money(sum(mk[k].map(function(v){return v||0})))}).join(' · ')],
     ["Cash from Amazon "+esc(y),sum(cash),"#1E7A45"],
     ["Ad spend ("+c.tacos+"% TACoS)",sum(ads),"#7A4FB0"]].map(card).join("")+'</div>';
   var row=function(l,v,col,ind){return '<tr><td style="padding:2px 14px 2px '+(ind?'16px':'0')+';color:'+(ind?'#6B7480':'inherit')+'">'+(col?'<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+col+';margin-right:6px"></span>':'')+l+'</td><td style="text-align:right;padding:2px 0;font-variant-numeric:tabular-nums">'+v+'</td></tr>'};
-  h+=salesChart(ms,[{n:"Projected revenue",v:rev,col:"#2F5D8A"},{n:"Cash from Amazon",v:cash,col:"#1E7A45"},{n:"Ad spend ("+c.tacos+"%)",v:ads,col:"#7A4FB0"},{n:"Marketix fee (paid next month)",v:fee,col:"#C77B1A"}],
+  h+=salesChart(ms,[{n:"Projected revenue",v:rev,col:"#2078E4"},{n:"Cash from Amazon",v:cash,col:"#1E7A45"},{n:"Ad spend ("+c.tacos+"%)",v:ads,col:"#7A4FB0"},{n:"Marketix fee (paid next month)",v:fee,col:"#E5A724"}],
     ms.map(function(m,i){var f=fees[i];
-      return '<div style="font-weight:600;margin-bottom:4px">'+esc(monthLabel(m))+'</div><table style="border-collapse:collapse;font-size:13px">'+row('Revenue',money(rev[i]),'#2F5D8A')+MKS.map(function(k){return row(k,mk[k][i]==null?'–':money(mk[k][i]),null,true)}).join("")+
-        row('Ad spend ('+c.tacos+'%)',money(ads[i]),'#7A4FB0')+row('Cash from Amazon',money(cash[i])+(cashIn(m).act?' (actual)':''),'#1E7A45')+row('Marketix fee',money(f.total),'#C77B1A')+
+      return '<div style="font-weight:600;margin-bottom:4px">'+esc(monthLabel(m))+'</div><table style="border-collapse:collapse;font-size:13px">'+row('Revenue',money(rev[i]),'#2078E4')+MKS.map(function(k){return row(k,mk[k][i]==null?'–':money(mk[k][i]),null,true)}).join("")+
+        row('Ad spend ('+c.tacos+'%)',money(ads[i]),'#7A4FB0')+row('Cash from Amazon',money(cash[i])+(cashIn(m).act?' (actual)':''),'#1E7A45')+row('Marketix fee',money(f.total),'#E5A724')+
         row(c.comm+'% of revenue',money(f.base),null,true)+row(c.adFee+'% of ad spend',money(f.adPart),null,true)+'<tr><td colspan="2" style="padding-top:2px;color:#6B7480;font-size:12px">Fee on '+esc(monthLabel(shiftMonth(m,-c.commLag)))+' sales</td></tr></table>'}));
   var noRev=ms.filter(function(m){return !revUsed(m)}).length;
   if(noRev===12)h+='<p style="margin:10px 0 0"><strong>No sales in the tool for '+esc(y)+' yet.</strong> Click <em>Import from Excel</em> and choose the Cash Flow Sales file.</p>';
@@ -685,7 +722,7 @@ function viewSales(){
     '<p class="small muted" style="margin:6px 0 0">Ad spend = revenue × '+c.tacos+'% (TACoS). Cash from Amazon = revenue × a cash % per calendar month, from Amazon\'s actual 2025–2026 deposits (low in spring and August when stock goes in, high September–December); type what Amazon actually deposited to replace the estimate. Marketix fee = '+c.comm+'% of revenue + '+c.adFee+'% of ad spend, paid the month after. Percentages can be changed in Cash-flow settings.</p>';
   /* year over year: Amazon US cash by month (actual US deposits, projected = US revenue × cash %) */
   var usCash=function(m){var r=saleRow(m,"US","ALL");if(r&&r.actualPayout!=null)return {v:r.actualPayout,act:true};var v=mkRev(m,"US");return {v:v?round2(v*(+c.profile[+m.slice(5,7)-1]||0)/100):0,act:false}};
-  var yrs=[String(+y-2),String(+y-1),y],YC=["#A8B3BF","#5B7FA6","#1E7A45"];
+  var yrs=[String(+y-2),String(+y-1),y],YC=["#A8B3BF","#E5A724","#2078E4"];
   var yser=yrs.map(function(yy,j){var mm=salesMonths(yy),vals=mm.map(usCash);return {yy:yy,vals:vals,n:yy+(vals.every(function(x){return x.act||!x.v})&&vals.some(function(x){return x.act})?' actual':vals.some(function(x){return x.act})?' (actual + projected)':' projected'),v:vals.map(function(x){return x.v}),col:YC[j]}}).filter(function(s2){return s2.v.some(function(x){return x})});
   if(yser.length){
     h+='<h2 style="margin:28px 0 8px">Amazon US cash, year over year</h2><div class="cards" style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 14px">'+yser.map(function(s2){return card([esc(s2.n),sum(s2.v),s2.col])}).join("")+'</div>';
